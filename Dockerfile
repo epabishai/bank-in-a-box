@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:24-alpine AS frontend
+FROM node:26-alpine AS frontend
 WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=secret,id=cfs_feed_token,required=true \
@@ -23,7 +23,7 @@ RUN --mount=type=secret,id=cfs_feed_token,required=true \
 COPY frontend/ ./
 RUN npm run build
 
-FROM maven:3-eclipse-temurin-21 AS build
+FROM maven:3-eclipse-temurin-26 AS build
 WORKDIR /app
 COPY pom.xml ./
 RUN mvn -B dependency:go-offline
@@ -31,7 +31,7 @@ COPY src ./src
 COPY --from=frontend /app/frontend/dist ./frontend/dist
 RUN mvn -B -DskipTests package
 
-FROM eclipse-temurin:21-jre-alpine AS runtime
+FROM eclipse-temurin:25-jre-alpine AS runtime
 WORKDIR /app
 RUN addgroup -S app && adduser -S -G app app
 COPY --from=build --chown=app:app /app/target/bank-in-a-box-1.0-SNAPSHOT.jar /app/app.jar
