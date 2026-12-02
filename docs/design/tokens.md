@@ -42,6 +42,43 @@ Ratios use the WCAG relative-luminance formula, rounded to two decimals. Normal 
 
 Disabled text is exempt from WCAG text contrast requirements, but use the approved `muted` on `surface` pairing (5.28:1) wherever possible. Do not lower text opacity, which would invalidate these ratios. Decorative color/state treatments are not text: do not place labels in them.
 
+## Themes
+
+The default theme is the vault palette above. The header theme picker also offers GitHub Dark; the selection is stored locally and applied before the app renders. Focus indicators use the active theme's `accent`; links may use `link` (which equals `accent` in the default theme).
+
+| Token | GitHub Dark | Use |
+|---|---|---|
+| `background` | `#0D1117` | App canvas and dark foreground on fills |
+| `surface` | `#161B22` | Cards, fields, modal |
+| `border` | `#30363D` | Non-text outlines and dividers |
+| `accent` | `#3FB950` | Actions and focus |
+| `success` | `#3FB950` | Positive status |
+| `danger` | `#F85149` | Errors and withdrawal |
+| `text` | `#E6EDF3` | Primary text |
+| `muted` | `#9198A1` | Secondary labels |
+| `link` | `#4493F8` | Links |
+| `on-accent`, `on-success`, `on-danger` | `#0D1117` | Foreground on the corresponding fill |
+
+### GitHub Dark approved text pairings
+
+This is the complete GitHub Dark allowlist, using WCAG relative luminance and the same 4.5:1 minimum:
+
+| Foreground | `background` `#0D1117` | `surface` `#161B22` |
+|---|---:|---:|
+| `text` `#E6EDF3` | 16.02:1 | 14.64:1 |
+| `muted` `#9198A1` | 6.50:1 | 5.94:1 |
+| `accent` / `success` `#3FB950` | 7.45:1 | 6.81:1 |
+| `link` `#4493F8` | 6.11:1 | 5.58:1 |
+| `danger` `#F85149` | 5.65:1 | 5.16:1 |
+
+| Foreground on fill | Ratio |
+|---|---:|
+| `on-accent` on `accent` | 7.45:1 |
+| `on-success` on `success` | 7.45:1 |
+| `on-danger` on `danger` | 5.65:1 |
+
+All other text pairings are prohibited, including text on `border` and pale `text` on green `accent`/`success` fills (2.15:1). Use the dark `on-*` foreground on colored fills.
+
 ## Typography
 
 | Token | Specification |

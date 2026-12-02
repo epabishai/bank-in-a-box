@@ -37,7 +37,7 @@ export default function ThemeSwitcher() {
       setOpen(false);
       triggerRef.current?.focus();
     }
-    if (!["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"].includes(event.key)) return;
+    if (event.target.type !== "radio" || !["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"].includes(event.key)) return;
     event.preventDefault();
     const next = theme === "default" ? "github-dark" : "default";
     selectTheme(next);
