@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import ThemeSwitcher from "./ThemeSwitcher.jsx";
 
 const html = readFileSync("index.html", "utf8");
-const bootstrap = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const bootstrap = new DOMParser().parseFromString(html, "text/html").querySelector("script:not([src])").textContent;
 
 function restoreBeforePaint() {
   new Function("localStorage", "document", bootstrap)(localStorage, document);
