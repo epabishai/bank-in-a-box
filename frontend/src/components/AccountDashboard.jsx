@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import apiClient from "../api/client.js";
 import TransactionForm from "./TransactionForm.jsx";
 import TransactionHistory from "./TransactionHistory.jsx";
+import ThemeSwitcher from "./ThemeSwitcher.jsx";
 
 const formatMoney = (amount) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(amount));
@@ -79,8 +80,11 @@ export default function AccountDashboard({ accountId }) {
   return (
     <main className="min-h-screen bg-background px-4 py-6 text-text sm:px-6 sm:py-8">
       <header className="mx-auto flex max-w-6xl items-center justify-between">
-        <a href="/" className="font-bold tracking-wide hover:text-accent">Bank in a Box</a>
-        <span className="font-mono text-xs text-muted sm:text-sm">{account.data.id}</span>
+        <a href="/" className="font-bold tracking-wide hover:text-link">Bank in a Box</a>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="truncate font-mono text-xs text-muted sm:text-sm">{account.data.id}</span>
+          <ThemeSwitcher />
+        </div>
       </header>
       <section className="mx-auto mt-10 max-w-6xl">
         <p className="text-sm font-medium text-muted">Available balance</p>

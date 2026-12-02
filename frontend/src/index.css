@@ -2,19 +2,53 @@
 @import "tailwindcss";
 
 @theme {
-  --color-background: #0f1117;
-  --color-surface: #1a1d27;
+  --vault-background: #0f1117;
+  --vault-surface: #1a1d27;
+  --vault-accent: #4f8ef7;
+  --github-background: #0d1117;
+  --github-surface: #161b22;
+  --github-accent: #3fb950;
+  --color-background: var(--vault-background);
+  --color-surface: var(--vault-surface);
   --color-border: #2a2d3e;
-  --color-accent: #4f8ef7;
+  --color-accent: var(--vault-accent);
   --color-success: #34d399;
   --color-danger: #f87171;
   --color-text: #e8eaf0;
   --color-muted: #8b8fa8;
-  --color-on-accent: #0f1117;
-  --color-on-success: #0f1117;
-  --color-on-danger: #0f1117;
+  --color-link: var(--vault-accent);
+  --color-on-accent: var(--vault-background);
+  --color-on-success: var(--vault-background);
+  --color-on-danger: var(--vault-background);
   --font-ui: "Inter", sans-serif;
   --font-mono: "JetBrains Mono", monospace;
+}
+
+[data-theme="github-dark"] {
+  --color-background: var(--github-background);
+  --color-surface: var(--github-surface);
+  --color-border: #30363d;
+  --color-accent: var(--github-accent);
+  --color-success: var(--github-accent);
+  --color-danger: #f85149;
+  --color-text: #e6edf3;
+  --color-muted: #9198a1;
+  --color-link: #4493f8;
+  --color-on-accent: var(--github-background);
+  --color-on-success: var(--github-background);
+  --color-on-danger: var(--github-background);
+}
+
+.theme-preview-default {
+  --preview-background: var(--vault-background);
+  --preview-surface: var(--vault-surface);
+  --preview-accent: var(--vault-accent);
+}
+
+.theme-preview-github-dark {
+  --preview-background: var(--github-background);
+  --preview-surface: var(--github-surface);
+  --preview-accent: var(--github-accent);
 }
 
 :root {
@@ -37,7 +71,7 @@ body {
 }
 
 .balance-shimmer {
-  background: linear-gradient(100deg, #8b8fa8 20%, #e8eaf0 40%, #8b8fa8 60%);
+  background: linear-gradient(100deg, var(--color-muted) 20%, var(--color-text) 40%, var(--color-muted) 60%);
   background-size: 200% auto;
   background-clip: text;
   color: transparent;
