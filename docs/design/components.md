@@ -5,11 +5,11 @@ This document implements the page/component scope in [SPEC §7](../../specs/SPEC
 ## Shared interaction and accessibility
 
 - Use semantic headings, buttons, forms, labels, lists/tables, and dialogs. All controls are keyboard operable; links and buttons have visible focus.
-- Focus order follows visual/DOM order, top to bottom and left to right. On Dashboard: account heading/actions → balance card → deposit form → withdrawal form → transaction history/pagination. On Home: account-ID search field → Search → Create account. Modal opening moves focus to its heading or first field; Tab stays inside it, Shift+Tab reverses, Escape/Cancel closes it, and closing returns focus to the Create account trigger.
-- Focus ring: 2px solid `accent`, 2px offset against `background`/`surface`. Never remove the native outline without this replacement.
+- Focus order follows visual/DOM order, top to bottom and left to right. Header controls, including Theme and desktop Create account, precede page content. On Dashboard: account heading/actions → balance card → deposit form → withdrawal form → transaction history/pagination. On Home: account-ID search field → Search → Create account. Modal opening moves focus to its heading or first field; Tab stays inside it, Shift+Tab reverses, Escape/Cancel closes it, and closing returns focus to the Create account trigger.
+- Focus ring: 2px solid the active theme's `accent`, 2px offset against `background`/`surface`. Never remove the native outline without this replacement. Links may use the active theme's `link` token, which is `accent` in the default theme.
 - Inputs have persistent visible labels; placeholders are examples only. Associate inline hint/error text with its field and set invalid state programmatically. On submit, move focus to the first invalid field. Announce a newly presented form error with a polite live region; use an assertive announcement only for a blocking server failure. Do not repeatedly announce unchanged errors.
 - Transaction success/pending and refreshed balance are announced in a polite status region. Pending prevents duplicate submission. Keep the form and entered values available if a request fails.
-- Contrast uses the approved-pairing allowlist in [tokens.md](tokens.md). Error text uses `danger` on `surface` (6.08:1) or `background` (6.82:1); hints use `muted` only on `surface` (5.28:1) or `background` (5.92:1). Never put text on the `border` token.
+- Contrast uses the active theme's approved-pairing allowlist in [tokens.md](tokens.md). Error text uses `danger` and hints use `muted` on `surface` or `background`. Never put text on the `border` token.
 - Every visual state has a non-color cue: type label/icon for transaction direction, text for pending/error, and outline/underline for hover/focus.
 
 ## State contract

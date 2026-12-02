@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import apiClient from "../api/client.js";
 import CreateAccountModal from "./CreateAccountModal.jsx";
+import ThemeSwitcher from "./ThemeSwitcher.jsx";
 
 export default function HomePage({ onNavigate }) {
   const [accountId, setAccountId] = useState("");
@@ -42,6 +43,16 @@ export default function HomePage({ onNavigate }) {
     <main className="relative min-h-screen bg-background px-4 py-6 text-text sm:px-6 sm:py-8">
       <header className="mx-auto flex max-w-6xl items-center justify-between">
         <p className="font-ui text-base font-bold tracking-wide">Bank in a Box</p>
+        <div className="flex items-center gap-3">
+          <ThemeSwitcher />
+          <button
+            type="button"
+            onClick={openModal}
+            className="hidden rounded-md border border-border px-4 py-2 text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:inline-flex"
+          >
+            Create account
+          </button>
+        </div>
       </header>
 
       <section className="mx-auto mt-16 max-w-xl sm:mt-24">
@@ -79,14 +90,6 @@ export default function HomePage({ onNavigate }) {
           </button>
         </form>
 
-        <button
-          type="button"
-          onClick={openModal}
-          style={{ right: "max(24px, calc((100vw - 1152px) / 2))" }}
-          className="absolute right-6 top-6 hidden rounded-md border border-border px-4 py-2 text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:inline-flex"
-        >
-          Create account
-        </button>
         <div className="my-8 flex items-center gap-4 text-sm text-muted" aria-hidden="true">
           <span className="h-px flex-1 bg-border" /><span>or</span><span className="h-px flex-1 bg-border" />
         </div>
