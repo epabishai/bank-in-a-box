@@ -118,9 +118,13 @@ steps:
             tag: item.tag_name, name: item.name, url: item.html_url,
             prerelease: item.prerelease, published_at: item.published_at
           }));
-        const workflowRuns = (await collect(github.rest.actions.listWorkflowRunsForRepo, {
+        const workflowRunRecords = await collect(github.rest.actions.listWorkflowRunsForRepo, {
           created: `${since}..${until}`
-        })).filter(item => inWindow(item.created_at) &&
+        });
+        if (workflowRunRecords.length >= 1000) {
+          throw new Error('Workflow run results reached the 1000-item API cap; no complete report');
+        }
+        const workflowRuns = workflowRunRecords.filter(item => inWindow(item.created_at) &&
           item.path !== '.github/workflows/daily-repo-status.lock.yml').map(item => ({
             id: item.id, name: item.name, url: item.html_url,
             branch: item.head_branch, event: item.event,
