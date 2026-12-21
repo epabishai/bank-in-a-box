@@ -87,6 +87,7 @@ paths:
         - $ref: "#/components/parameters/MinAmount"
         - $ref: "#/components/parameters/MaxAmount"
         - $ref: "#/components/parameters/CategoryFilter"
+        - $ref: "#/components/parameters/CustomCategoryFilter"
         - $ref: "#/components/parameters/TypeFilter"
         - $ref: "#/components/parameters/StatusFilter"
         - $ref: "#/components/parameters/Sort"
@@ -406,6 +407,7 @@ paths:
         - $ref: "#/components/parameters/MinAmount"
         - $ref: "#/components/parameters/MaxAmount"
         - $ref: "#/components/parameters/CategoryFilter"
+        - $ref: "#/components/parameters/CustomCategoryFilter"
         - $ref: "#/components/parameters/TypeFilter"
         - $ref: "#/components/parameters/StatusFilter"
         - $ref: "#/components/parameters/Sort"
@@ -473,6 +475,7 @@ paths:
         - $ref: "#/components/parameters/MinAmount"
         - $ref: "#/components/parameters/MaxAmount"
         - $ref: "#/components/parameters/CategoryFilter"
+        - $ref: "#/components/parameters/CustomCategoryFilter"
         - $ref: "#/components/parameters/TypeFilter"
         - $ref: "#/components/parameters/StatusFilter"
         - $ref: "#/components/parameters/Sort"
@@ -788,12 +791,28 @@ components:
       name: category
       in: query
       required: false
+      description: Matches the fixed taxonomy even when a custom category is present.
       style: form
       explode: true
       schema:
         type: array
         items:
           $ref: "#/components/schemas/Category"
+
+    CustomCategoryFilter:
+      name: custom_category_id
+      in: query
+      required: false
+      description: >-
+        Reserved for TX-08. Matches custom category IDs within the authorized
+        account scope; unknown or other customers' IDs match no rows.
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          type: string
+          format: uuid
 
     TypeFilter:
       name: type
@@ -1092,6 +1111,20 @@ components:
         categorySource:
           type: string
           enum: [AUTO, CUSTOMER]
+        customCategory:
+          type: object
+          description: >-
+            Reserved for TX-08. When present, this is the effective category
+            and categorySource is CUSTOMER; otherwise category is effective.
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              format: uuid
+              description: Customer-scoped category identifier.
+            name:
+              type: string
+              example: Pets
         note:
           type: string
         createdAt:

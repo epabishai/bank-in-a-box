@@ -185,7 +185,16 @@ Automatic rules apply in order. `DEPOSIT` → `INCOME`. `TRANSFER_*` → `TRANSF
 `WITHDRAWAL` → `CASH`. `INTEREST`/`FEE` → `FEES_AND_INTEREST`. `REVERSAL` takes
 the original's category. `CARD_PAYMENT` maps by merchant category code through a
 static MCC table, falling back to `OTHER`. `category_source` lets TX-08 (custom
-categories and labels) override the category later without a redesign.
+categories and labels) record customer overrides. Keep `category` as the fixed
+taxonomy; a future custom category is represented separately by an optional
+`customCategory` object containing its customer-scoped UUID and display name.
+When present, it is the transaction's effective category and `categorySource`
+is `CUSTOMER`; otherwise `category` is effective. TX-08 may also assign a
+predefined category with `categorySource = CUSTOMER` and no `customCategory`.
+Custom categories and labels are customer-owned metadata, not ledger changes.
+TX-08 will define their storage and management; the response and
+`custom_category_id` filter are reserved now so custom categories can be
+returned and searched without changing the existing enum.
 
 ### Simulated vs real
 

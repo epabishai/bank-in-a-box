@@ -193,6 +193,7 @@ Epic #103 (TX-01 to TX-13). Decisions: ADR-006 (customers), ADR-007 (lifecycle),
 | `cardLast4` | string? | last 4 of a synthetic card; never a full number |
 | `category` | enum | `GROCERIES`, `DINING`, `TRAVEL`, `TRANSPORT`, `UTILITIES`, `HOUSING`, `SHOPPING`, `ENTERTAINMENT`, `HEALTH`, `EDUCATION`, `INCOME`, `TRANSFERS`, `CASH`, `FEES_AND_INTEREST`, `OTHER` |
 | `categorySource` | `AUTO\|CUSTOMER` | `CUSTOMER` reserved for TX-08 |
+| `customCategory` | object? | TX-08: customer-scoped `{id: UUID, name: string}`; when present, the effective category, with `categorySource = CUSTOMER`. Otherwise `category` is effective. |
 | `note` | string? | |
 | `createdAt` | instant | transaction date shown to users; authorisation time for card payments |
 | `authorizedAt` | instant? | card payments only |
@@ -207,15 +208,16 @@ Epic #103 (TX-01 to TX-13). Decisions: ADR-006 (customers), ADR-007 (lifecycle),
 1. Lifecycle: `PENDING → POSTED | CANCELED`; `DECLINED` and `POSTED` are created directly. Stored POSTED rows are immutable; reversal is a separate `REVERSAL` row (at most one per original). Nothing is deleted.
 2. Pending card holds reduce `availableBalance`, not `balance`; an authorisation exceeding available balance is recorded as `DECLINED` with no balance effect. Uncaptured holds are canceled after `CARD_HOLD_EXPIRY_DAYS`.
 3. `balanceAfter` is written in the same DB transaction as the balance update and ordered by an account-specific `posting_seq`; it is never computed from a page of results.
-4. Categories are assigned automatically on insert (ADR-007 rules); later TX-08 overrides set `categorySource = CUSTOMER` and never touch amounts or status.
+4. Categories are assigned automatically on insert (ADR-007 rules); later TX-08 overrides set `categorySource = CUSTOMER` and never touch amounts or status. Custom categories use `customCategory` alongside the fixed taxonomy; labels are customer-owned metadata.
 5. Near-real-time (TX-03): history reads go straight to the ledger tables; a mutation is visible on the next request. The UI refetches after mutations and polls the explorer every 30 s while visible.
 6. Recurring payments (TX-12, should) will be detected over `merchantName` + amount + cadence into a separate table; no change to `transactions`.
 
 ### 11.3 Search and filters (ADR-008)
 Query parameters on `GET /api/customers/{customerId}/transactions`, `GET /api/accounts/{id}/transactions` (no `account_id`) and the export endpoint:
-`q`, `account_id` (repeatable), `from` (inclusive ISO-8601 instant), `to` (exclusive), `min_amount`, `max_amount` (inclusive, magnitude), `category`, `type`, `status` (each repeatable), `sort` (`date_desc` default, `date_asc`, `amount_desc`, `amount_asc`), `page` (≥1, default 1), `limit` (1–100, default 20).
+`q`, `account_id` (repeatable), `from` (inclusive ISO-8601 instant), `to` (exclusive), `min_amount`, `max_amount` (inclusive, magnitude), `category`, `custom_category_id` (UUID; reserved for TX-08), `type`, `status` (each repeatable), `sort` (`date_desc` default, `date_asc`, `amount_desc`, `amount_asc`), `page` (≥1, default 1), `limit` (1–100, default 20).
 - `q` matches merchant name, merchant description, note or reference (case-insensitive substring), or the exact amount when `q` is a valid money value.
 - Different parameters AND together; repeated values OR together. `from ≥ to` or `min_amount > max_amount` → 400.
+- `category` matches the fixed taxonomy even when a custom category is present; `custom_category_id` matches the custom category within the authorized account scope. Unknown or other customers' IDs match no rows.
 - An `account_id` not owned by the customer → 404 `ACCOUNT_NOT_FOUND`.
 - Target: p95 ≤ 250 ms on a 900,000-row seeded dataset at `limit=20`.
 

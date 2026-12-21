@@ -42,6 +42,7 @@ the export endpoint.
 | `to` | ISO-8601 instant with offset | **Exclusive** upper bound on `created_at` (`<`). `from` must be earlier than `to`, otherwise 400. |
 | `min_amount` / `max_amount` | money (≤ 2 decimals, > 0) | Inclusive bounds on the magnitude `amount_cents`. `min_amount ≤ max_amount`, otherwise 400. |
 | `category` | enum, repeatable | ADR-007 category list. |
+| `custom_category_id` | UUID, repeatable | Match custom category IDs on transactions in the authorized account scope (ADR-007; reserved for TX-08). Unknown or other customers' IDs match no rows. |
 | `type` | enum, repeatable | ADR-007 types. |
 | `status` | enum, repeatable | `PENDING`, `POSTED`, `DECLINED`, `CANCELED`, `REVERSED`. `POSTED` matches stored-posted rows that are **not** reversed; `REVERSED` matches reversed originals. |
 | `sort` | enum | `date_desc` (default), `date_asc`, `amount_desc`, `amount_asc`. |
