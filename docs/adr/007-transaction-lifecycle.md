@@ -154,7 +154,8 @@ RETURNING balance_cents, last_posting_seq;
 -- then INSERT the POSTED row with balance_after_cents = returned balance, posting_seq = returned seq
 ```
 
-Zero updated rows means `INSUFFICIENT_FUNDS` (ADR-003 mapping unchanged). The
+Zero updated rows means the booking did not apply: check account existence and return
+404 `ACCOUNT_NOT_FOUND` if absent, otherwise 422 `INSUFFICIENT_FUNDS` (ADR-003). The
 row lock serialises postings per account, so `posting_seq` is gap-free and
 `balance_after_cents` is exact without reading any other rows.
 
