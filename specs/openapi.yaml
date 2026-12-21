@@ -28,7 +28,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Account"
+                $ref: "#/components/schemas/CreateAccountResponse"
               example:
                 id: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
                 customerId: 3f1c2b9e-0d5a-4c7e-9b8a-1e2f3a4b5c6d
@@ -59,7 +59,6 @@ paths:
                 $ref: "#/components/schemas/Account"
               example:
                 id: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
-                customerId: 3f1c2b9e-0d5a-4c7e-9b8a-1e2f3a4b5c6d
                 name: Ada Lovelace
                 email: ada@example.com
                 balance: 125.5
@@ -344,7 +343,6 @@ paths:
                 createdAt: "2026-11-18T16:19:09Z"
                 accounts:
                   - id: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
-                    customerId: 3f1c2b9e-0d5a-4c7e-9b8a-1e2f3a4b5c6d
                     name: Everyday
                     email: ada@example.com
                     balance: 125.5
@@ -381,7 +379,6 @@ paths:
                 $ref: "#/components/schemas/Account"
               example:
                 id: 2b360f2d-c2a8-4fb9-9699-d7f84663ebc6
-                customerId: 3f1c2b9e-0d5a-4c7e-9b8a-1e2f3a4b5c6d
                 name: Savings
                 email: ada@example.com
                 balance: 50
@@ -880,7 +877,6 @@ components:
       type: object
       required:
         - id
-        - customerId
         - name
         - email
         - balance
@@ -888,9 +884,6 @@ components:
         - createdAt
       properties:
         id:
-          type: string
-          format: uuid
-        customerId:
           type: string
           format: uuid
         name:
@@ -907,6 +900,18 @@ components:
         createdAt:
           type: string
           format: date-time
+
+    CreateAccountResponse:
+      allOf:
+        - $ref: "#/components/schemas/Account"
+        - type: object
+          required:
+            - customerId
+          properties:
+            customerId:
+              type: string
+              format: uuid
+              description: Customer capability returned only when creating the customer and first account.
 
     CreateCustomerRequest:
       type: object

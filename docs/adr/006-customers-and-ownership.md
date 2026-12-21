@@ -75,14 +75,14 @@ customer.
 - `POST /api/accounts` stays backward compatible: it creates a **new customer**
   and their first account in one database transaction. A duplicate email still
   returns 409 `EMAIL_ALREADY_EXISTS`.
-- `Account` responses do not include `customerId`. They still include `email`, the customer's email, for backward compatibility.
+- `Account` representations do not include `customerId`. The `POST /api/accounts` creation response returns it separately so the caller can use customer-scoped endpoints without deriving the capability from an account UUID. Account representations still include `email`, the customer's email, for backward compatibility.
 
 ### Access model (demo)
 
 - **The customer UUID is a bearer capability**, like account UUIDs today: anyone
   who knows it can read every account, transaction, export and dispute for that
   customer, and open disputes. UUIDs are random (v4) and never enumerable through
-  the API.
+  the API. Account-scoped reads never reveal the customer UUID.
 - Every customer-scoped request checks ownership. A resource that exists but
   belongs to another customer returns the **same 404** as a missing one
   (`ACCOUNT_NOT_FOUND`, `TRANSACTION_NOT_FOUND`, `DISPUTE_NOT_FOUND`), so the API
