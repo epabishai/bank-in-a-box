@@ -96,7 +96,7 @@ Every error: `{"error": "human message", "code": "ERROR_CODE"}`
 | Transaction already has an open dispute | 409 | `DISPUTE_ALREADY_OPEN` |
 | Withdraw/transfer > available balance | 422 | `INSUFFICIENT_FUNDS` |
 | Transaction not eligible for a dispute (§11.4) | 422 | `DISPUTE_NOT_ALLOWED` |
-| Export matches more than `EXPORT_MAX_ROWS` rows | 422 | `EXPORT_TOO_LARGE` |
+| Export exceeds `EXPORT_MAX_ROWS` or a PDF resource limit | 422 | `EXPORT_TOO_LARGE` |
 | Unknown route | 404 | `NOT_FOUND` |
 | Other framework HTTP failure | 4xx/5xx | `HTTP_ERROR` |
 | Unhandled | 500 | `INTERNAL_ERROR` (no stack trace in body) |
@@ -250,8 +250,9 @@ Query parameters on `GET /api/customers/{customerId}/transactions`, `GET /api/ac
 Every endpoint may also return 500 `INTERNAL_ERROR`. `specs/openapi.yaml` is the field-level contract.
 
 ### 11.6 Exports (TX-10, ADR-009)
-- Formats: CSV (Apache Commons CSV), XLSX (Apache POI SXSSF), PDF (Apache PDFBox). CSV/XLSX streamed; PDF buffered.
+- Formats: CSV (Apache Commons CSV), XLSX (Apache POI SXSSF), PDF (Apache PDFBox). CSV/XLSX streamed; PDF rendered to bounded file-backed storage before sending.
 - All rows matching the filters (ignores `page`/`limit`); more than `EXPORT_MAX_ROWS` (default 10,000) → 422 `EXPORT_TOO_LARGE` before any bytes are sent.
+- PDF text, page and document-size limits also return 422 `EXPORT_TOO_LARGE` before any bytes are sent, including for oversized existing data (ADR-009).
 - Amounts rendered from `long` cents as text; no floating point. Free-text cells starting with `= + - @ \t \r` are prefixed with `'`.
 - `Content-Disposition: attachment; filename="transactions-{yyyyMMdd'T'HHmmss'Z'}.{ext}"`, `Cache-Control: no-store`.
 - The PDF is labelled "Activity export — not an official statement" (statements: #106).

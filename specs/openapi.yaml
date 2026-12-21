@@ -457,7 +457,7 @@ paths:
       description: >-
         Exports all rows matching the filters (page and limit are ignored).
         Rejected with EXPORT_TOO_LARGE before any bytes are sent when the match
-        count exceeds EXPORT_MAX_ROWS. See ADR-009.
+        count exceeds EXPORT_MAX_ROWS or a PDF resource limit is exceeded. See ADR-009.
       parameters:
         - name: format
           in: query
@@ -1435,7 +1435,7 @@ components:
             error: Pending transactions cannot be disputed yet.
             code: DISPUTE_NOT_ALLOWED
     ExportTooLarge:
-      description: More rows match than EXPORT_MAX_ROWS; returned before any file bytes are sent.
+      description: The row cap or a PDF resource limit is exceeded; returned before any file bytes are sent.
       content:
         application/json:
           schema:

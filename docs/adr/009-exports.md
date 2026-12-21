@@ -66,7 +66,7 @@ lets Dependabot keep them current.
 |---|---|
 | CSV | **Streamed** through a JAX-RS `StreamingOutput`; rows are read with a JDBI result iterator (fetch size 500) and written as they arrive. |
 | XLSX | **Streamed** with POI `SXSSFWorkbook(100)`, which keeps 100 rows in memory and flushes the rest to a temp file; `workbook.dispose()` in `finally`. |
-| PDF | **Buffered** per document. PDFBox builds the document in memory and writes it at the end. The row cap bounds memory, and the PDF is written to the response only after it renders successfully, so a failure becomes a clean 500, not a truncated file. |
+| PDF | Rendered before sending the response, with the additional limits below. A completed PDF is sent only after rendering succeeds, so a failure cannot produce a truncated 200 response. |
 
 PDF memory is bounded by more than the row cap, because row count alone does
 not limit text size. Free-text fields (`merchant`, `description`, `reference`,
@@ -112,6 +112,31 @@ endings and has a header row.
 
 ### PDF specifics
 
+The row cap alone does not bound PDF memory. Additionally:
+
+- Each free-text value included in a PDF, including customer name, account
+  nickname, merchant, description, reference, category and filter values, is
+  limited to **4,096 UTF-8 bytes**; the complete rendered header text is
+  limited to **16,384 UTF-8 bytes**. Enforce these limits for every PDF export,
+  including existing data, without truncating or silently omitting content.
+  Check database text lengths before fetching the values into the renderer,
+  using the same repeatable-read snapshot for the checks and row iteration;
+  check request-derived values and the aggregate header size before building
+  the header.
+- Limit the document to **500 pages** and **16 MiB** of encoded PDF data.
+  Place at most **40 rows per page** and check the page limit before creating
+  each page. Enforce the byte limit while writing to a bounded, file-backed
+  output, not after buffering an unrestricted byte array.
+- Iterate rows rather than collecting them, use PDFBox file-backed scratch
+  storage, reuse the embedded font, and clean up temporary files on every
+  exit path. Bound concurrent PDF renders to one per application instance.
+- If any text, page or document limit is exceeded, discard the partial output
+  and return **422 `EXPORT_TOO_LARGE`** before sending file bytes. The message
+  identifies the limit and suggests narrowing the filters; it contains no
+  field values or financial data. Oversized existing records are handled the
+  same way; they are neither altered nor exported in truncated form. Other
+  rendering failures return 500.
+
 A4 landscape. An embedded open-licensed TTF font (Inter, SIL OFL 1.1) is bundled
 on the classpath, because the standard-14 fonts cannot encode non-Latin-1
 merchant names. Characters the font cannot encode are replaced with `?`. The
@@ -128,7 +153,7 @@ not carry personal data in their names.
 ## Consequences
 
 - Good: three Apache-2.0 libraries with active maintenance; PDFBox is reusable for statements (#106, #118).
-- Good: identical filter semantics in screen and file; the cap stops memory exhaustion.
+- Good: identical filter semantics in screen and file; PDF resource limits bound each render.
 - Bad: three new dependencies, plus POI's transitive set (commons-compress, xmlbeans, log4j-api), increase the shaded JAR size. The image must still meet the 250 MB target (SPEC §8).
 - Bad: text-typed amounts in XLSX are less convenient. This is a deliberate correctness trade-off.
-- Bad: buffered PDFs hold up to `EXPORT_MAX_ROWS` rows in memory. At about 1 KB per row that is around 10 MB, which is acceptable.
+- Bad: PDFs exceeding the text, page or document limits must be narrowed, even when the row cap is not exceeded.
