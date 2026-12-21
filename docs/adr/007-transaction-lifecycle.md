@@ -162,8 +162,8 @@ row lock serialises postings per account, so `posting_seq` is gap-free and
 ### Holds (card authorisations)
 
 - **Authorise**: `UPDATE accounts SET held_cents = held_cents + :amt WHERE id = :id AND balance_cents - held_cents >= :amt`. One row means insert `PENDING` with `authorized_at`. Zero rows means insert `DECLINED` with `decline_reason = 'INSUFFICIENT_FUNDS'`, with no balance effect.
-- **Capture** (in place): in one transaction, release the hold and post (`held_cents -= amt`, then the posting update above), then update the row to `POSTED` with `posted_at`, `posting_seq` and `balance_after_cents`. The captured amount equals the authorised amount in this demo.
-- **Expire or release**: `held_cents -= amt`; the row becomes `CANCELED`. Default expiry is 7 days (`CARD_HOLD_EXPIRY_DAYS`).
+- **Capture** (in place): in one transaction, lock the account row and then the authorisation row (`SELECT ... FOR UPDATE`), and recheck that its status is `PENDING`; otherwise do nothing. Release the hold and post (`held_cents -= amt`, then the posting update above), then update the row to `POSTED` with `posted_at`, `posting_seq` and `balance_after_cents`. The captured amount equals the authorised amount in this demo.
+- **Expire or release**: in one transaction, acquire the same locks in the same order and recheck `PENDING`; otherwise do nothing. Then decrement `held_cents` by the amount and change the row to `CANCELED`. Default expiry is 7 days (`CARD_HOLD_EXPIRY_DAYS`).
 - Withdrawals, transfers and fees check **available** balance (`balance − held`), not ledger balance. This tightens SPEC §6 rule 2.
 
 ### Reversals (B1)
