@@ -45,7 +45,7 @@ The app is deliberately simple. The point is that it is built end to end by a te
 
 ## 4. Domain model
 - `Customer { id: UUID, name, email, createdAt }`. Owns one or more accounts; email is unique, case-insensitive (ADR-006).
-- `Account { id: UUID, customerId, name (nickname), email (owner's, read-only), balance (Money), availableBalance (Money), createdAt }`. `availableBalance = balance − pending holds` (ADR-007).
+- `Account { id: UUID, name (nickname), email (owner's, read-only), balance (Money), availableBalance (Money), createdAt }`. `availableBalance = balance − pending holds` (ADR-007). `customerId` is not part of account-scoped read models and is returned only in the `POST /api/accounts` creation response (ADR-006).
 - `Transaction { id: UUID, accountId, type, status, direction, amount (Money), reference, paymentMethod, merchant fields, category, note, createdAt, authorizedAt, postedAt, balanceAfter }`. Full definition in §11.1.
   - `type`: `DEPOSIT|WITHDRAWAL|TRANSFER_IN|TRANSFER_OUT|CARD_PAYMENT|INTEREST|FEE|REVERSAL`
   - `status`: `PENDING|POSTED|DECLINED|CANCELED|REVERSED`
