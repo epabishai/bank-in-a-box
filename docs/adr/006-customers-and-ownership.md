@@ -75,7 +75,7 @@ customer.
 - `POST /api/accounts` stays backward compatible: it creates a **new customer**
   and their first account in one database transaction. A duplicate email still
   returns 409 `EMAIL_ALREADY_EXISTS`.
-- `Account` responses gain `customerId`. They still include `email`, the customer's email.
+- `Account` responses do not include `customerId`. They still include `email`, the customer's email, for backward compatibility.
 
 ### Access model (demo)
 
