@@ -197,7 +197,7 @@ Epic #103 (TX-01 to TX-13). Decisions: ADR-006 (customers), ADR-007 (lifecycle),
 | `createdAt` | instant | transaction date shown to users; authorisation time for card payments |
 | `authorizedAt` | instant? | card payments only |
 | `postedAt` | instant? | POSTED/REVERSED only |
-| `balanceAfter` | Money? | running balance (TX-04); POSTED/REVERSED only, null otherwise |
+| `balanceAfter` | Money? | running balance (TX-04); present for POSTED/REVERSED only, omitted otherwise |
 | `reversesTransactionId` | UUID? | on `REVERSAL` rows |
 | `reversedByTransactionId` | UUID? | on reversed originals |
 | `declineReason` | string? | on DECLINED rows |
