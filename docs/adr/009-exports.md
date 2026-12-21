@@ -68,6 +68,16 @@ lets Dependabot keep them current.
 | XLSX | **Streamed** with POI `SXSSFWorkbook(100)`, which keeps 100 rows in memory and flushes the rest to a temp file; `workbook.dispose()` in `finally`. |
 | PDF | **Buffered** per document. PDFBox builds the document in memory and writes it at the end. The row cap bounds memory, and the PDF is written to the response only after it renders successfully, so a failure becomes a clean 500, not a truncated file. |
 
+PDF memory is bounded by more than the row cap, because row count alone does
+not limit text size. Free-text fields (`merchant`, `description`, `reference`,
+`category`, account nickname) are truncated to **200 characters** with a
+trailing `…` in the PDF only; CSV and XLSX keep the full value. This also
+covers existing data longer than the limit, which is truncated at render time
+and never rejected. The PDF is also capped at `EXPORT_PDF_MAX_PAGES`, default
+**500**. If rendering would exceed that, the service aborts before writing any
+response bytes and returns **422 `EXPORT_TOO_LARGE`** suggesting narrower
+filters, the same as the row cap.
+
 Once streaming has started, a database error cannot change the HTTP status. The
 stream is aborted and the error logged, and the client sees a truncated
 download. This is acceptable because the pre-count makes such failures rare.
