@@ -100,6 +100,7 @@ CREATE UNIQUE INDEX idx_transactions_reference ON transactions (reference);
 CREATE UNIQUE INDEX idx_transactions_account_seq ON transactions (account_id, posting_seq);
 CREATE UNIQUE INDEX idx_transactions_reverses ON transactions (reverses_transaction_id)
     WHERE reverses_transaction_id IS NOT NULL;   -- at most one reversal per original
+-- Run only after the backfill below has populated all three posted fields.
 ALTER TABLE transactions ADD CONSTRAINT chk_posted_fields CHECK (
     (status = 'POSTED') = (posting_seq IS NOT NULL AND balance_after_cents IS NOT NULL AND posted_at IS NOT NULL));
 ```
