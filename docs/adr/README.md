@@ -11,3 +11,7 @@ is defined in [`specs/SPEC.md`](../../specs/SPEC.md).
 | [ADR-003](003-balance-concurrency.md) | Conditional updates for concurrent balance changes |
 | [ADR-004](004-spa-serving.md) | Serve the SPA from Dropwizard with an `index.html` fallback |
 | [ADR-005](005-agent-team.md) | Issue-to-agent-to-PR team workflow |
+| [ADR-006](006-customers-and-ownership.md) | Customers own accounts; customer UUID is a bearer capability (no authn) |
+| [ADR-007](007-transaction-lifecycle.md) | Transaction status, holds, references, and running balance written at posting |
+| [ADR-008](008-search-and-filtering.md) | Search with `pg_trgm`, shared filters, `page`/`limit` paging |
+| [ADR-009](009-exports.md) | CSV/XLSX/PDF exports with Commons CSV, POI and PDFBox |
