@@ -152,7 +152,9 @@ follow the same rules:
     the last month's closing. Every other figure is a `long` sum of the
     constituent months' figures.
   - Lines are the constituent lines concatenated in `posting_seq` order and
-    renumbered from 1.
+    renumbered from 1. In the new snapshot, recompute each line's `reversed`
+    flag from reversal links with `postedAt < periodEndAt` for the quarterly
+    or annual period, leaving the stored monthly snapshots unchanged.
 - **Same checks as a monthly statement.** Before insert, the derived statement
   passes **the same D3 checks against the ledger**:
   - the invariant;
