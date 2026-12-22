@@ -42,6 +42,31 @@ Ratios use the WCAG relative-luminance formula, rounded to two decimals. Normal 
 
 Disabled text is exempt from WCAG text contrast requirements, but use the approved `muted` on `surface` pairing (5.28:1) wherever possible. Do not lower text opacity, which would invalidate these ratios. Decorative color/state treatments are not text: do not place labels in them.
 
+### Transactions derived tokens (#107)
+
+These tokens are derived for the transaction explorer, drawer and disputes ([transactions.md](transactions.md), [transaction-details-and-disputes.md](transaction-details-and-disputes.md)). Each one **aliases an existing palette value**, so no new colour is introduced and every text pair on it stays on the allowlist above.
+
+| Token | Value (alias) | Use | Text allowed on it |
+|---|---|---|---|
+| `control-outline` | `muted` `#8B8FA8` | 1px outline of checkboxes, radios, filter inputs, chips, secondary buttons, the pending-row dashed outline, and tracker future steps | n/a (non-text) |
+| `row-hover-bg` | `background` `#0F1117` | Hovered / selected table rows and focused menu items (rows rest on `surface`) | `text`, `muted`, `accent`, `success`, `danger` per the `background` column |
+| `row-selected-bar` | `accent` `#4F8EF7`, 3px inset left | Selected/focused row and menu item indicator | n/a (non-text) |
+| `scrim` | `background` `#0F1117` at 72% opacity | Behind drawer and sheets | **None.** Decorative; text never sits on the scrim |
+| `skeleton` | `border` `#2A2D3E` block on `surface` | Static loading placeholders | **None** |
+| `disabled-fg` / `disabled-bg` | `muted` / `surface` | `aria-disabled` controls (e.g. Export with no results) | `muted` on `surface` 5.28:1 |
+| `divider` | `border` `#2A2D3E` | Row and section separators | **None** |
+
+**Non-text contrast (WCAG 1.4.11, 3:1 minimum)**, computed from the hex values above:
+
+| Component colour | on `surface` `#1A1D27` | on `background` `#0F1117` |
+|---|---:|---:|
+| `control-outline` / `muted` `#8B8FA8` | 5.28:1 Pass | 5.92:1 Pass |
+| `accent` `#4F8EF7` (focus ring, selected bar, checked fill) | 5.24:1 Pass | 5.88:1 Pass |
+| `success` `#34D399` (tracker completed glyph) | 8.75:1 Pass | 9.82:1 Pass |
+| `border` `#2A2D3E` | **1.24:1 Fail** | **1.39:1 Fail** |
+
+Because `border` fails 1.4.11, it is decorative only (dividers, skeletons) and must never be the sole visible boundary of an interactive control. New transaction components use `control-outline` for that boundary. The earlier field-border guidance for TransactionForm and CreateAccountModal should migrate the same way (follow-up noted in transactions.md §10). In GitHub Dark, `muted` `#9198A1` on `surface` `#161B22` is 5.94:1 (Pass) and `border` `#30363D` on `surface` is 1.42:1 (decorative only).
+
 ## Themes
 
 The default theme is the vault palette above. The header theme picker also offers GitHub Dark; the selection is stored locally and applied before the app renders. Focus indicators use the active theme's `accent`; links may use `link` (which equals `accent` in the default theme).
