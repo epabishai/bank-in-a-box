@@ -718,7 +718,7 @@ tax preparation.
 - `GET /api/customers/{customerId}/annual-summaries/{year}?account_id*` (JSON) and `/pdf`.
 - **Which years.** Only completed calendar years in `BANK_TIMEZONE` are allowed.
   The current or a future year returns 400.
-- **Per account,** for each account with a statement in that year:
+- **Per account,** for each customer account selected by `account_id` (all accounts when omitted) and created before the year's end in `BANK_TIMEZONE`, require every monthly statement from the later of January and the account's first month through December, then return:
   - the D3 figures, including the ST-05 breakdown (deposits, withdrawals,
     interest, fees, adjustments). These equal the account's `ANNUAL` statement
     figures by construction (D1a).

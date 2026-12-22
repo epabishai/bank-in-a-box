@@ -421,7 +421,7 @@ Epic #104 (ST-01 to ST-10). Decisions: ADR-010. Money is `long` cents end to end
 2. **Quarterly and annual statements.** After the monthly pass, the job builds every missing closed quarterly and annual statement whose constituent monthly statements all exist. It does this from the stored monthly snapshots:
    - opening = the first month's opening, and closing = the last month's closing;
    - every other figure is the `long` sum of the months' figures;
-   - lines = the months' lines in `posting_seq` order, renumbered from 1.
+   - lines = the months' lines in `posting_seq` order, renumbered from 1; in the new snapshot, recompute each line's `reversed` flag from reversal links with `postedAt < periodEndAt` for the quarterly or annual period, leaving the stored monthly snapshots unchanged.
 
    It then runs the same §13.3 checks against the ledger before inserting. Each quarterly and annual statement has its own verification code and hash.
 3. Each statement is one DB transaction:
