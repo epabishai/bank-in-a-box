@@ -50,6 +50,9 @@ The app is deliberately simple. The point is that it is built end to end by a te
   - `type`: `DEPOSIT|WITHDRAWAL|TRANSFER_IN|TRANSFER_OUT|CARD_PAYMENT|INTEREST|FEE|REVERSAL`
   - `status`: `PENDING|POSTED|DECLINED|CANCELED|REVERSED`
 - `Dispute { id: UUID, reference, transactionId, reason, narrative, status, createdAt, updatedAt, resolvedAt }` (§11.4).
+- `Statement { id: UUID, accountId, periodType: MONTHLY|QUARTERLY|ANNUAL, period, periodStart, periodEnd, timezone, revision, figures, lines[], issuedAt, verificationCode, contentSha256 }`: an immutable snapshot (§13.1, ADR-010). `figures = { openingBalance, totalCredits, totalDebits, closingBalance, creditCount, debitCount, deposits, withdrawals, interest, fees, creditAdjustments, debitAdjustments }` (Money, except the counts).
+- `StatementDeliveryChange { delivery: ELECTRONIC|PAPER, consentedAt, disclosureVersion, changedAt }`: append-only per customer (§13.6).
+- `Notification { id: UUID, type: STATEMENT_AVAILABLE, message, statementId, accountId, createdAt, readAt }`: in-app only (§13.6).
 - **Money** is a value type holding `long cents`. Never `double`/`float` anywhere in Java, SQL or generated documents.
 - API represents amounts as JSON numbers with at most 2 decimal places, parsed via `BigDecimal`, converted to cents at the edge. Reject 3+ decimals with `VALIDATION_ERROR`. Stored amounts are positive; the sign is carried by `direction` and exposed as `signedAmount` (negative for debits).
 
@@ -80,6 +83,25 @@ Customer and transaction endpoints (detail in §11.5):
 | GET | `/api/customers/{customerId}/disputes` | — | 200 | List disputes, newest first |
 | GET | `/api/customers/{customerId}/disputes/{disputeId}` | — | 200 | Dispute status |
 
+Statement endpoints (detail in §13.5):
+
+| Method | Path | Body / Query | Success | Description |
+|---|---|---|---|---|
+| GET | `/api/customers/{customerId}/statements` | `account_id*`, `period_type*`, `year?` | 200 | List monthly, quarterly and annual statements within retention, newest first (ST-01) |
+| GET | `/api/customers/{customerId}/statements/{statementId}` | — | 200 | Statement with figures and lines |
+| GET | `/api/customers/{customerId}/statements/{statementId}/pdf` | `disposition=inline\|attachment` | 200 | Statement PDF (file) |
+| GET | `/api/customers/{customerId}/consolidated-statements/{period}` | — | 200 | All accounts for one month, quarter or year (ST-08) |
+| GET | `/api/customers/{customerId}/consolidated-statements/{period}/pdf` | `disposition` | 200 | Consolidated PDF (file) |
+| GET | `/api/customers/{customerId}/reports/activity` | `from`, `to` (dates), `account_id*` | 200 | Custom-range activity report, not official (ST-04) |
+| GET | `/api/customers/{customerId}/reports/activity/pdf` | same + `disposition` | 200 | Activity report PDF (file) |
+| GET | `/api/customers/{customerId}/annual-summaries/{year}` | `account_id*` | 200 | Annual summary (ST-10) |
+| GET | `/api/customers/{customerId}/annual-summaries/{year}/pdf` | `account_id*`, `disposition` | 200 | Annual summary PDF (file) |
+| GET | `/api/customers/{customerId}/statement-preferences` | — | 200 | Delivery preference, disclosure and history |
+| PUT | `/api/customers/{customerId}/statement-preferences` | `delivery`, `consent?`, `disclosureVersion?` | 200 | Change delivery preference |
+| GET | `/api/customers/{customerId}/notifications` | — | 200 | In-app notifications, newest first (ST-06) |
+| POST | `/api/customers/{customerId}/notifications/{notificationId}/read` | — | 200 | Mark a notification read |
+| GET | `/api/statements/verify/{verificationCode}` | — | 200 | **Public** statement verification (ST-09) |
+
 Dropwizard admin port (8081) also exposes `/healthcheck`; the DB health check must be registered there.
 
 ### Error contract
@@ -87,16 +109,19 @@ Every error: `{"error": "human message", "code": "ERROR_CODE"}`
 
 | Situation | HTTP | code |
 |---|---|---|
-| Bad/missing field, amount ≤ 0, >2 decimals, bad filter/enum/instant/format | 400 | `VALIDATION_ERROR` |
+| Bad/missing field, amount ≤ 0, >2 decimals, bad filter/enum/instant/format; bad or not-yet-closed statement period/year/date range; missing e-delivery consent (§13) | 400 | `VALIDATION_ERROR` |
 | Account not found, or not owned by the customer in the path | 404 | `ACCOUNT_NOT_FOUND` |
 | Customer not found | 404 | `CUSTOMER_NOT_FOUND` |
 | Transaction not found, or not owned by the customer | 404 | `TRANSACTION_NOT_FOUND` |
 | Dispute not found, or not owned by the customer | 404 | `DISPUTE_NOT_FOUND` |
+| Statement not found, not owned, or not yet issued for a closed period; unknown verification code | 404 | `STATEMENT_NOT_FOUND` |
+| Notification not found, or not owned by the customer | 404 | `NOTIFICATION_NOT_FOUND` |
+| Statement, period, report range or year before the retention window (§13.4) | 410 | `STATEMENT_OUTSIDE_RETENTION` |
 | Duplicate email | 409 | `EMAIL_ALREADY_EXISTS` |
 | Transaction already has an open dispute | 409 | `DISPUTE_ALREADY_OPEN` |
 | Withdraw/transfer > available balance | 422 | `INSUFFICIENT_FUNDS` |
 | Transaction not eligible for a dispute (§11.4) | 422 | `DISPUTE_NOT_ALLOWED` |
-| Export exceeds `EXPORT_MAX_ROWS` or a PDF resource limit | 422 | `EXPORT_TOO_LARGE` |
+| Export or activity report exceeds `EXPORT_MAX_ROWS`, or any PDF exceeds a resource limit | 422 | `EXPORT_TOO_LARGE` |
 | Unknown route | 404 | `NOT_FOUND` |
 | Other framework HTTP failure | 4xx/5xx | `HTTP_ERROR` |
 | Unhandled | 500 | `INTERNAL_ERROR` (no stack trace in body) |
@@ -112,7 +137,9 @@ Error messages never contain balances, amounts or another customer's data.
 6. An `initial_deposit` greater than 0 creates the account and a DEPOSIT transaction atomically.
 7. **Balance equals the signed sum of the account's POSTED transactions** (reversed originals are stored as POSTED; ADR-007). Held amount equals the sum of PENDING transactions. Every POSTED row's `balanceAfter` equals the signed sum of POSTED rows up to its `posting_seq`. Tests must assert all three.
 8. Every customer-scoped request checks ownership; another customer's resource returns the same 404 as a missing one (ADR-006).
-9. Transaction rules in §11.2, dispute rules in §11.4, search semantics in §11.3 (ADR-008), export rules in §11.6 (ADR-009).
+9. Transaction rules in §11.2, dispute rules in §11.4, search semantics in §11.3 (ADR-008), export rules in §11.6 (ADR-009), statement rules in §13 (ADR-010).
+10. **Every statement reconciles**, whatever its period type (monthly, quarterly or annual): `openingBalance + totalCredits − totalDebits = closingBalance`, and `closingBalance` equals the signed sum of the account's POSTED rows with `postedAt < periodEndAt`. `openingBalance` equals the previous statement's `closingBalance` for the same period type. In addition, `totalCredits = deposits + interest + creditAdjustments` and `totalDebits = withdrawals + fees + debitAdjustments`. Tests must assert all of these for every period type, including across a DST change with `BANK_TIMEZONE=America/New_York`.
+11. `postedAt` is assigned with the database clock while the account row lock is held, so it is non-decreasing in `posting_seq` per account (ADR-010 D1). A regression test must prove it under concurrent postings.
 
 ## 7. Frontend
 Pages: **Home** (search by account ID or create), **Account Dashboard**, **Create Account modal**, plus the transaction pages:
@@ -123,6 +150,7 @@ Pages: **Home** (search by account ID or create), **Account Dashboard**, **Creat
 - **Dispute modal**: reason select, optional narrative (≤ 1,000 chars), review step, explicit submit; receipt shows the dispute reference and status. Copy must not promise a refund or a timeline.
 - **Disputes list** `/customers/:customerId/disputes`: reference, transaction, status, dates.
 - States: loading skeleton with an announced state; distinct empty ("No transactions yet"), no-matches ("No transactions match these filters") and error states; filters preserved on recoverable errors; `EXPORT_TOO_LARGE` tells the user to narrow filters.
+- Statement pages are specified in §13.7.
 
 Dashboard: large "vault" balance, deposit and withdraw forms side by side, scrollable history with type icons and timestamps. Single column on mobile, two columns on desktop.
 
@@ -164,6 +192,8 @@ Type: Inter (700/800 for balances, 400/500 for UI); JetBrains Mono for account I
 | `EXPORT_MAX_ROWS` | `10000` | Row cap for exports (ADR-009) |
 | `DISPUTE_WINDOW_DAYS` | `60` | Days after `postedAt` during which a dispute may be opened (§11.4) |
 | `CARD_HOLD_EXPIRY_DAYS` | `7` | Days before an uncaptured card hold is canceled (ADR-007) |
+| `BANK_TIMEZONE` | `UTC` | IANA zone for statement periods and business dates (ADR-010); invalid → startup fails |
+| `STATEMENT_RETENTION_MONTHS` | `84` | Number of most recent closed months a customer can access (1–1200; ADR-010) |
 
 ## 10. Definition of done (every issue)
 - Acceptance criteria in the issue are met and checked off in the PR.
@@ -276,7 +306,7 @@ No authentication in this demo. **A customer UUID is a bearer capability**, like
 ## 12. Retail Banking — Transactions & Statements (proposed profile)
 **Status:** Proposed v1.0 · **Product owner:** Retail Digital Banking (role) · **Scope:** authenticated web/mobile, checking and savings · **Date:** 2026-12-21
 
-This section is a **target profile**, not the current demo contract. §1–§11 describe what the demo builds; where they differ from this section, the demo behaviour is listed in §12.9. Until the open decisions in §12.8 are resolved by the bank, anything built for this profile uses **synthetic adapters only**. Statement API, model and ADR detail belong to #106 (ADR-010) and must satisfy §12.4 J2–J3 and §12.5.
+This section is a **target profile**, not the current demo contract. §1–§11 describe what the demo builds; where they differ from this section, the demo behaviour is listed in §12.9. Until the open decisions in §12.8 are resolved by the bank, anything built for this profile uses **synthetic adapters only**. The demo's statement API and model are in §13 (ADR-010, #106) and satisfy §12.4 J2–J3 and §12.5 except where §12.9 lists a gap.
 
 ### 12.1 Vision and outcomes
 Enable customers to find, understand, reconcile and retrieve trustworthy financial activity without visiting a branch or calling support. The authoritative ledger remains the system of record; this experience is a read-oriented projection with narrowly scoped customer self-service.
@@ -365,3 +395,143 @@ Where the demo (§1–§11) knowingly differs from this profile. Each gap needs 
 | Audited sensitive downloads (§12.7.7) | `Cache-Control: no-store`; no audit log yet | Follow-up issue |
 | Dispute idempotency (§12.7.6) | One-open-dispute unique index makes retries safe; no `Idempotency-Key` header | Sufficient for single-writer demo |
 | CSV export in R2; categories in R3 | CSV/XLSX/PDF and categories delivered with the TX epic | Epic #103 priorities |
+| Statements originate in a statement service (§12.5) | Generated in-app from the ledger by a scheduled job (ADR-010) | Demo is its own ledger |
+| Corrections issue a superseding revision (§12.5) | `revision` is always 1; no correction workflow | Booked rows are immutable; follow-up issue |
+| Bank timezone `America/New_York` in fixtures (§12.5) | `BANK_TIMEZONE` defaults to `UTC`; statement tests use `America/New_York` | Predictable demo default |
+| Notification on availability (§12.4 J5) | In-app only; no email, SMS or push | No secrets or outbound personal data |
+| Every access reauthorizes (§12.7.1) | `GET /api/statements/verify/{code}` is public; an 80-bit code is the capability; no rate limiting yet | ST-09; follow-up issue |
+| Retention per bank policy (§12.8) | `STATEMENT_RETENTION_MONTHS` hides older statements (410); nothing is purged | Purge policy is a bank decision |
+
+## 13. Statements
+Epic #104 (ST-01 to ST-10). Decisions: ADR-010. Money is `long` cents end to end (ADR-002). The API uses the §4 JSON decimal representation. The canonical form used for hashing uses integer-cent strings.
+
+### 13.1 Model
+| Concept | Definition |
+|---|---|
+| Period | `periodType` is `MONTHLY`, `QUARTERLY` or `ANNUAL` (ST-01). A period is one calendar month, quarter (Jan–Mar, Apr–Jun, Jul–Sep, Oct–Dec) or year in `BANK_TIMEZONE`, half-open `[periodStart, periodEnd)` business dates. `periodStartAt`/`periodEndAt` are the matching instants (`date.atStartOfDay(zone)`). `period` is `YYYY-MM`, `YYYY-Qn` or `YYYY`. A monthly period starts at the previous monthly statement's `periodEndAt`, so periods never overlap or leave gaps. A quarterly or annual period spans its constituent monthly periods exactly; in the quarter or year when the account opened, it starts at the account's first month. |
+| Membership | Stored-POSTED rows with `periodStartAt ≤ postedAt < periodEndAt`, ordered by `posting_seq`. This includes reversed originals and `REVERSAL` rows. PENDING, DECLINED and CANCELED rows are never included. Posting date = `postedAt` in the bank zone. |
+| Statement | Immutable snapshot per account, period type and period (`revision` = 1). The header holds the account nickname and customer name as issued, plus period type, period, timezone, figures, `lineCount`, `issuedAt`, `verificationCode` and `contentSha256`. |
+| Statement line | `lineNumber`, `transactionId`, `reference`, `postingDate`, `transactionDate` (`createdAt`), `postedAt`, `type`, `direction`, `amount`, `signedAmount`, `description` (merchant name, else note, else type label), `balanceAfter`, `reversed` (reversal posted before `periodEndAt`), `reversesTransactionId?`. |
+| Figures (ST-05) | `openingBalance`, `totalCredits`, `totalDebits` (positive magnitudes), `closingBalance`, `creditCount`, `debitCount`, and the breakdown as positive magnitudes by line type: `deposits` (`DEPOSIT` + `TRANSFER_IN`), `withdrawals` (`WITHDRAWAL` + `TRANSFER_OUT` + `CARD_PAYMENT`), `interest` (`INTEREST`), `fees` (`FEE`), and `creditAdjustments` / `debitAdjustments` (`REVERSAL` lines, by direction). |
+| Content hash | SHA-256, lowercase hex, over the RFC 8785 canonical JSON of the snapshot including `periodType` (`schemaVersion: "statement-v1"`, amounts as integer-cent strings, instants with microseconds, UTC). |
+| Verification code | `SV-` + 16 Crockford base32 chars (80 random bits), unique, printed on every PDF page. |
+
+### 13.2 Generation
+1. A job runs at startup and then every 60 minutes, guarded by a PostgreSQL advisory lock. For every account it generates each missing closed monthly period (`periodEndAt ≤ now`), oldest first. The first period is the month containing the account's creation (opening balance 0) or the retention horizon, whichever is later. Months with no activity still get a statement.
+2. **Quarterly and annual statements.** After the monthly pass, the job builds every missing closed quarterly and annual statement whose constituent monthly statements all exist. It does this from the stored monthly snapshots:
+   - opening = the first month's opening, and closing = the last month's closing;
+   - every other figure is the `long` sum of the months' figures;
+   - lines = the months' lines in `posting_seq` order, renumbered from 1.
+
+   It then runs the same §13.3 checks against the ledger before inserting. Each quarterly and annual statement has its own verification code and hash.
+3. Each statement is one DB transaction:
+   - lock the account row `FOR SHARE`, which waits for in-flight postings;
+   - read the rows and run the §13.3 checks;
+   - insert the statement, its lines and an optional notification (§13.6).
+4. **Idempotent:** a unique index on `(account_id, period_type, period_key, revision)` with `INSERT ... ON CONFLICT DO NOTHING` ensures that reruns, restarts or two instances produce exactly one statement per account, period type and period.
+5. Statements and lines are never updated or deleted. Database triggers reject `UPDATE`/`DELETE`.
+
+### 13.3 Reconciliation and integrity
+These rules apply identically to `MONTHLY`, `QUARTERLY` and `ANNUAL` statements.
+- `openingBalance + totalCredits − totalDebits = closingBalance`. Enforced in the service and by a table `CHECK`.
+- `totalCredits = deposits + interest + creditAdjustments` and `totalDebits = withdrawals + fees + debitAdjustments`. Also enforced by table `CHECK`s.
+- `closingBalance` = signed sum of POSTED rows with `postedAt < periodEndAt` = the last such row's `balanceAfter` (or `openingBalance` when the period has no lines).
+- `openingBalance` = the `closingBalance` of the previous statement of the same period type, when one exists, and equals the posted balance at `periodStartAt`.
+- Lines have contiguous `posting_seq` continuing the previous period, non-decreasing `postedAt`, and each `balanceAfter` = previous balance + `signedAmount`.
+- Pending activity is excluded and stated as such on every document. Available balance never appears on a statement.
+- **Fail closed:** a failed check writes nothing. It logs the account ID and period only, without amounts, and increments `statements.integrity_failures`. The admin health check `statements` then reports unhealthy. The API keeps returning 404 `STATEMENT_NOT_FOUND` for that period. A fabricated or partial statement is never produced.
+- The content hash is recomputed on every read (JSON, PDF, verify). A mismatch returns 500 `INTERNAL_ERROR` and raises the same alert.
+
+### 13.4 Retention
+- `horizonMonth` = current month in `BANK_TIMEZONE` − `STATEMENT_RETENTION_MONTHS` (default 84). A statement of any period type is within retention when the first month it covers is ≥ `horizonMonth`. Quarterly and annual statements are generated only when all their months are within the horizon.
+- Out of retention → 410 `STATEMENT_OUTSIDE_RETENTION`. This applies to:
+  - a statement, its PDF and its verification;
+  - a consolidated period;
+  - an activity report with `from` before the first day of `horizonMonth`;
+  - an annual summary whose January is before `horizonMonth`.
+- The list endpoint omits out-of-retention statements and returns `retentionStartMonth`.
+- Ownership is checked before retention: another customer's statement is always 404.
+- Nothing is purged. Rows stay in the database and the job never generates periods before the horizon.
+
+### 13.5 API
+| Endpoint | Success body | Errors |
+|---|---|---|
+| `GET /api/customers/{customerId}/statements` | 200 `StatementList` | 400, 404 `CUSTOMER_NOT_FOUND` / `ACCOUNT_NOT_FOUND` |
+| `GET /api/customers/{customerId}/statements/{statementId}` | 200 `Statement` | 400, 404 `CUSTOMER_NOT_FOUND` / `STATEMENT_NOT_FOUND`, 410 `STATEMENT_OUTSIDE_RETENTION` |
+| `GET /api/customers/{customerId}/statements/{statementId}/pdf` | 200 PDF | 400, 404 `CUSTOMER_NOT_FOUND` / `STATEMENT_NOT_FOUND`, 410 `STATEMENT_OUTSIDE_RETENTION`, 422 `EXPORT_TOO_LARGE` |
+| `GET /api/customers/{customerId}/consolidated-statements/{period}` | 200 `ConsolidatedStatement` | 400, 404 `CUSTOMER_NOT_FOUND` / `STATEMENT_NOT_FOUND`, 410 `STATEMENT_OUTSIDE_RETENTION` |
+| `GET /api/customers/{customerId}/consolidated-statements/{period}/pdf` | 200 PDF | 400, 404 `CUSTOMER_NOT_FOUND` / `STATEMENT_NOT_FOUND`, 410 `STATEMENT_OUTSIDE_RETENTION`, 422 `EXPORT_TOO_LARGE` |
+| `GET /api/customers/{customerId}/reports/activity` | 200 `ActivityReport` | 400, 404 `CUSTOMER_NOT_FOUND` / `ACCOUNT_NOT_FOUND`, 410 `STATEMENT_OUTSIDE_RETENTION`, 422 `EXPORT_TOO_LARGE` |
+| `GET /api/customers/{customerId}/reports/activity/pdf` | 200 PDF | 400, 404 `CUSTOMER_NOT_FOUND` / `ACCOUNT_NOT_FOUND`, 410 `STATEMENT_OUTSIDE_RETENTION`, 422 `EXPORT_TOO_LARGE` |
+| `GET /api/customers/{customerId}/annual-summaries/{year}` | 200 `AnnualSummary` | 400, 404 `CUSTOMER_NOT_FOUND` / `ACCOUNT_NOT_FOUND` / `STATEMENT_NOT_FOUND`, 410 `STATEMENT_OUTSIDE_RETENTION` |
+| `GET /api/customers/{customerId}/annual-summaries/{year}/pdf` | 200 PDF | 400, 404 `CUSTOMER_NOT_FOUND` / `ACCOUNT_NOT_FOUND` / `STATEMENT_NOT_FOUND`, 410 `STATEMENT_OUTSIDE_RETENTION`, 422 `EXPORT_TOO_LARGE` |
+| `GET /api/customers/{customerId}/statement-preferences` | 200 `StatementPreferences` | 400, 404 `CUSTOMER_NOT_FOUND` |
+| `PUT /api/customers/{customerId}/statement-preferences` | 200 `StatementPreferences` | 400, 404 `CUSTOMER_NOT_FOUND` |
+| `GET /api/customers/{customerId}/notifications` | 200 `NotificationList` | 400, 404 `CUSTOMER_NOT_FOUND` |
+| `POST /api/customers/{customerId}/notifications/{notificationId}/read` | 200 `Notification` | 400, 404 `CUSTOMER_NOT_FOUND` / `NOTIFICATION_NOT_FOUND` |
+| `GET /api/statements/verify/{verificationCode}` | 200 `StatementVerification` | 400, 404 `STATEMENT_NOT_FOUND`, 410 `STATEMENT_OUTSIDE_RETENTION` |
+
+Every endpoint may also return 500 `INTERNAL_ERROR`. `specs/openapi.yaml` is the field-level contract.
+
+- **List (ST-01):** `account_id` (repeatable; must be owned, else 404 `ACCOUNT_NOT_FOUND`), `period_type` (repeatable `MONTHLY|QUARTERLY|ANNUAL`, default all; any other value → 400) and `year` filter the list. `year` matches the year in which the period ends. Results are sorted newest `periodEnd` first, then `ANNUAL`, `QUARTERLY`, `MONTHLY`, then account nickname. There is no paging, because the list is bounded by retention × accounts × 17 statements a year.
+- **Consolidated (ST-08):** `period` must be `YYYY-MM`, `YYYY-Qn` or `YYYY` and closed, else 400. Its format selects the period type.
+  - It includes every account of the customer created before the period end.
+  - If any of their statements of that type and period is missing, or the customer has no such account, the request returns 404 `STATEMENT_NOT_FOUND`.
+  - Totals are `long` sums of the per-account figures, including the breakdown, and include transfers between the customer's own accounts.
+  - Each account section keeps its own verification code.
+- **Activity report (ST-04):** `from` and `to` are dates forming `[from, to)` in `BANK_TIMEZONE`.
+  - Rules: `from < to`, at most 366 days, and `to` no later than today's business date; otherwise 400.
+  - The report is computed from the ledger in one `REPEATABLE READ` transaction with the §13.3 checks.
+  - More than `EXPORT_MAX_ROWS` lines → 422 `EXPORT_TOO_LARGE`.
+  - The report is not official: `official: false`, it has no verification code or hash, and the PDF is labelled "Activity report — not an official statement".
+- **Annual summary (ST-10):** `year` must be a completed calendar year in `BANK_TIMEZONE`, else 400.
+  - It is distinct from the official `ANNUAL` statement (ST-01). It is a non-official overview across accounts, with no lines.
+  - It is composed from that year's monthly statements, per account: the full figures, including the ST-05 breakdown (interest and fees included), plus monthly rows and totals across accounts.
+  - A missing expected month, or no statements at all, → 404 `STATEMENT_NOT_FOUND`.
+  - The summary is labelled "Annual summary — not a tax document".
+- **PDFs (ST-02 download, ST-03 preview):** PDFBox under the ADR-009 limits, font and render bound; a limit breach → 422 `EXPORT_TOO_LARGE` before any bytes are sent.
+  - `disposition=inline|attachment` (default `attachment`; any other value → 400) sets `Content-Disposition`.
+  - Headers on every PDF: `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`.
+  - File names: `statement-{period}.pdf` (for example `statement-2026-11.pdf`, `statement-2026-Q3.pdf`, `statement-2025.pdf`), `consolidated-statement-{period}.pdf`, `activity-report-{from}-{to}.pdf`, `annual-summary-{YYYY}.pdf`. They never contain names or IDs.
+- **Verify (ST-09):** public, with no customer ID. `verificationCode` must match `^SV-[0-9A-HJKMNP-TV-Z]{16}$`, else 400.
+  - It returns `status: VALID`, period type, period, dates, timezone, revision, `issuedAt`, masked account (`••••d17a`), currency, figures (with the breakdown), `lineCount` and `contentSha256`.
+  - It never returns customer or account IDs, names, email, nickname or lines.
+  - Responses carry `Cache-Control: no-store`.
+
+### 13.6 Delivery preference and notifications
+- **Delivery preference (ST-07).** There is one preference per customer: `ELECTRONIC` or `PAPER`, default `PAPER`.
+  - Changes are appended to a history table that is never updated or deleted.
+- **Switching to `ELECTRONIC`.** The request requires `consent: true` and `disclosureVersion` equal to the current server disclosure (`E-DELIVERY-2026-12`), else 400 `VALIDATION_ERROR`.
+  - It records `consentedAt` and `disclosureVersion`.
+  - It is effective from `changedAt`: statements issued after that use it.
+- **Switching to `PAPER`.** This records the withdrawal of consent.
+- **Unchanged value.** A `PUT` with the current value returns 200 and adds no history entry.
+- **Paper delivery is simulated.** Nothing is mailed. All statements remain viewable online.
+- **Notifications (ST-06)** are in-app only: no email, SMS, push or attachments.
+  - A `STATEMENT_AVAILABLE` notification is created in the statement's transaction when both hold: the preference at issue time is `ELECTRONIC`, and the statement is for the most recent closed period of its type. Backfilled statements create no notifications.
+  - Text names the period (month, quarter or year) and the account nickname with its masked number. It never includes amounts or balances.
+  - The list returns the 50 most recent notifications, newest first, plus `unreadCount`.
+  - Marking a notification read is idempotent.
+
+### 13.7 Pages
+- **Statements** `/customers/:customerId/statements`: account, period type (Monthly / Quarterly / Annual) and year filters.
+  - Rows show the period type and period, account (nickname + masked), opening and closing balances, credits, debits, and issue date, with View, Preview PDF and Download PDF actions.
+  - Each row offers "All accounts" (consolidated for that period).
+  - The empty state explains when statements appear ("shortly after month end") and that history starts at `retentionStartMonth`.
+  - A 410 says the statement is outside the online retention period and to contact the bank. A 404 for a closed period says "not available yet".
+- **Statement detail** `/customers/:customerId/statements/:statementId`: an accessible HTML preview with:
+  - the header and the reconciliation box (opening, deposits, withdrawals, interest, fees, adjustments, then opening + credits − debits = closing);
+  - the lines table with a running balance, and reversed lines labelled in text;
+  - the note "Pending transactions are not included";
+  - the verification code and SHA-256, with the note "anyone with this code can see this statement's totals";
+  - Preview PDF (inline in a new tab) and Download PDF.
+- **Consolidated** `/customers/:customerId/consolidated-statements/:period`: per-account sections and totals, the note about internal transfers, and PDF actions.
+- **Reports** `/customers/:customerId/reports`:
+  - **Custom range** tab: account multi-select and date pickers. It shows the figures and lines with a visible "Not an official statement" label. `EXPORT_TOO_LARGE` tells the user to shorten the range.
+  - **Annual summary** tab: year select, per-account and total figures, interest and fees, and the monthly table.
+- **Statement delivery** `/customers/:customerId/settings/statements`: shows the current setting and the disclosure text.
+  - Switching to Electronic requires ticking a consent checkbox and then a confirmation step.
+  - It shows the change history (date, setting, consent version).
+- **Notifications:** a header bell with the unread count (text, not colour only) and a list linking to the statement. Opening a notification marks it read. Data is fetched on navigation and every 60 s while visible.
+- **Verify** `/verify` and `/verify/:code` (public): code input, then the disclosed figures with "Compare these with your document". Invalid and expired codes show distinct messages.
+- All pages follow the §7 states and design system. Amounts use tabular mono. No financial values appear in error banners.
