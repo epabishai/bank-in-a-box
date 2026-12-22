@@ -1277,8 +1277,8 @@ components:
       properties:
         transactions:
           type: array
-          description: The source TRANSFER_OUT and destination TRANSFER_IN entries.
-          minItems: 2
+          description: The source TRANSFER_OUT entry and, only when within the caller's authorized scope, the destination TRANSFER_IN entry.
+          minItems: 1
           maxItems: 2
           items:
             $ref: "#/components/schemas/Transaction"
