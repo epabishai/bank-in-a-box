@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Bank in a Box API
   version: 1.0.0
-  description: API contract derived from specs/SPEC.md sections 5 and 6.
+  description: API contract derived from specs/SPEC.md sections 5, 6 and 11.
 servers:
   - url: /
     description: Same-origin application
@@ -10,7 +10,8 @@ paths:
   /api/accounts:
     post:
       operationId: createAccount
-      summary: Create an account
+      summary: Create a customer and their first account
+      description: Backward-compatible shortcut; creates a new customer (ADR-006).
       requestBody:
         required: true
         content:
@@ -27,12 +28,14 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Account"
+                $ref: "#/components/schemas/CreateAccountResponse"
               example:
                 id: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
+                customerId: 3f1c2b9e-0d5a-4c7e-9b8a-1e2f3a4b5c6d
                 name: Ada Lovelace
                 email: ada@example.com
                 balance: 125.5
+                availableBalance: 125.5
                 createdAt: "2026-11-18T16:19:09Z"
         "400":
           $ref: "#/components/responses/ValidationError"
@@ -59,6 +62,7 @@ paths:
                 name: Ada Lovelace
                 email: ada@example.com
                 balance: 125.5
+                availableBalance: 125.5
                 createdAt: "2026-11-18T16:19:09Z"
         "400":
           $ref: "#/components/responses/ValidationError"
@@ -73,27 +77,22 @@ paths:
     get:
       operationId: listAccountTransactions
       summary: List an account's transaction history
-      description: Returns transactions newest first.
+      description: >-
+        Returns transactions newest first by default. Accepts the same filters as
+        the customer search (specs/SPEC.md section 11.3) except account_id.
       parameters:
-        - name: page
-          in: query
-          required: false
-          description: Page number (default 1).
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-          example: 1
-        - name: limit
-          in: query
-          required: false
-          description: Number of transactions per page (default 20, capped at 100).
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 20
-          example: 20
+        - $ref: "#/components/parameters/Q"
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/MinAmount"
+        - $ref: "#/components/parameters/MaxAmount"
+        - $ref: "#/components/parameters/CategoryFilter"
+        - $ref: "#/components/parameters/CustomCategoryFilter"
+        - $ref: "#/components/parameters/TypeFilter"
+        - $ref: "#/components/parameters/StatusFilter"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
       responses:
         "200":
           description: Paginated transaction history.
@@ -105,10 +104,20 @@ paths:
                 items:
                   - id: 6d5f17da-00ca-49a3-b7d7-21b9f1fb74eb
                     accountId: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
+                    reference: BX-6D5F17DA00
                     type: DEPOSIT
+                    status: POSTED
+                    direction: CREDIT
                     amount: 125.5
+                    signedAmount: 125.5
+                    currency: USD
+                    paymentMethod: ONLINE_BANKING
+                    category: INCOME
+                    categorySource: AUTO
                     note: Opening deposit
                     createdAt: "2026-11-18T16:19:09Z"
+                    postedAt: "2026-11-18T16:19:09Z"
+                    balanceAfter: 125.5
                 page: 1
                 limit: 20
                 total: 1
@@ -144,10 +153,20 @@ paths:
               example:
                 id: 6d5f17da-00ca-49a3-b7d7-21b9f1fb74eb
                 accountId: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
+                reference: BX-6D5F17DA00
                 type: DEPOSIT
+                status: POSTED
+                direction: CREDIT
                 amount: 25
+                signedAmount: 25
+                currency: USD
+                paymentMethod: ONLINE_BANKING
+                category: INCOME
+                categorySource: AUTO
                 note: Paycheck
                 createdAt: "2026-11-18T16:19:09Z"
+                postedAt: "2026-11-18T16:19:09Z"
+                balanceAfter: 150.5
         "400":
           $ref: "#/components/responses/ValidationError"
         "404":
@@ -180,10 +199,20 @@ paths:
               example:
                 id: 90720c64-94cf-4363-9c84-c3da16c34644
                 accountId: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
+                reference: BX-90720C6494
                 type: WITHDRAWAL
+                status: POSTED
+                direction: DEBIT
                 amount: 10
+                signedAmount: -10
+                currency: USD
+                paymentMethod: ONLINE_BANKING
+                category: CASH
+                categorySource: AUTO
                 note: Cash withdrawal
                 createdAt: "2026-11-18T16:19:09Z"
+                postedAt: "2026-11-18T16:19:09Z"
+                balanceAfter: 140.5
         "400":
           $ref: "#/components/responses/ValidationError"
         "404":
@@ -221,22 +250,427 @@ paths:
                 transactions:
                   - id: 90720c64-94cf-4363-9c84-c3da16c34644
                     accountId: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
+                    reference: BX-90720C6494
                     type: TRANSFER_OUT
+                    status: POSTED
+                    direction: DEBIT
                     amount: 15
+                    signedAmount: -15
+                    currency: USD
+                    paymentMethod: INTERNAL_TRANSFER
+                    category: TRANSFERS
+                    categorySource: AUTO
                     note: Shared expenses
                     createdAt: "2026-11-18T16:19:09Z"
+                    postedAt: "2026-11-18T16:19:09Z"
+                    balanceAfter: 125.5
                   - id: 4d65333f-d1c8-41f0-bdd5-4d675fb0b4d7
                     accountId: 2b360f2d-c2a8-4fb9-9699-d7f84663ebc6
+                    reference: BX-4D65333FD1
                     type: TRANSFER_IN
+                    status: POSTED
+                    direction: CREDIT
                     amount: 15
+                    signedAmount: 15
+                    currency: USD
+                    paymentMethod: INTERNAL_TRANSFER
+                    category: TRANSFERS
+                    categorySource: AUTO
                     note: Shared expenses
                     createdAt: "2026-11-18T16:19:09Z"
+                    postedAt: "2026-11-18T16:19:09Z"
+                    balanceAfter: 15
         "400":
           $ref: "#/components/responses/ValidationError"
         "404":
           $ref: "#/components/responses/AccountNotFound"
         "422":
           $ref: "#/components/responses/InsufficientFunds"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers:
+    post:
+      operationId: createCustomer
+      summary: Create a customer
+      description: Creates a customer with no accounts. Open accounts with POST /api/customers/{customerId}/accounts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCustomerRequest"
+            example:
+              name: Ada Lovelace
+              email: ada@example.com
+      responses:
+        "201":
+          description: Customer created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+              example:
+                id: 3f1c2b9e-0d5a-4c7e-9b8a-1e2f3a4b5c6d
+                name: Ada Lovelace
+                email: ada@example.com
+                createdAt: "2026-11-18T16:19:09Z"
+                accounts: []
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "409":
+          $ref: "#/components/responses/EmailAlreadyExists"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+    get:
+      operationId: getCustomer
+      summary: Get a customer and their accounts
+      description: The customer UUID is a bearer capability; there is no authentication in this demo (ADR-006).
+      responses:
+        "200":
+          description: Customer found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+              example:
+                id: 3f1c2b9e-0d5a-4c7e-9b8a-1e2f3a4b5c6d
+                name: Ada Lovelace
+                email: ada@example.com
+                createdAt: "2026-11-18T16:19:09Z"
+                accounts:
+                  - id: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
+                    name: Everyday
+                    email: ada@example.com
+                    balance: 125.5
+                    availableBalance: 100.5
+                    createdAt: "2026-11-18T16:19:09Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}/accounts:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+    post:
+      operationId: openCustomerAccount
+      summary: Open another account for a customer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenAccountRequest"
+            example:
+              name: Savings
+              initial_deposit: 50
+      responses:
+        "201":
+          description: Account opened.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+              example:
+                id: 2b360f2d-c2a8-4fb9-9699-d7f84663ebc6
+                name: Savings
+                email: ada@example.com
+                balance: 50
+                availableBalance: 50
+                createdAt: "2026-12-01T09:00:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}/transactions:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+    get:
+      operationId: searchCustomerTransactions
+      summary: Search transaction history across a customer's accounts
+      description: Semantics in specs/SPEC.md section 11.3 and ADR-008.
+      parameters:
+        - $ref: "#/components/parameters/Q"
+        - $ref: "#/components/parameters/AccountIdFilter"
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/MinAmount"
+        - $ref: "#/components/parameters/MaxAmount"
+        - $ref: "#/components/parameters/CategoryFilter"
+        - $ref: "#/components/parameters/CustomCategoryFilter"
+        - $ref: "#/components/parameters/TypeFilter"
+        - $ref: "#/components/parameters/StatusFilter"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Matching transactions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionPage"
+              example:
+                items:
+                  - id: c1e5a1d2-7b8e-4f0a-9c3d-5e6f7a8b9c0d
+                    accountId: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
+                    reference: BX-7K2M9QX4TD
+                    type: CARD_PAYMENT
+                    status: PENDING
+                    direction: DEBIT
+                    amount: 25
+                    signedAmount: -25
+                    currency: USD
+                    paymentMethod: CARD
+                    merchantName: Corner Grocer
+                    merchantDescription: "CORNER GROCER #0412 SPRINGFIELD"
+                    merchantCategoryCode: "5411"
+                    cardLast4: "4242"
+                    category: GROCERIES
+                    categorySource: AUTO
+                    createdAt: "2026-12-20T18:02:11Z"
+                    authorizedAt: "2026-12-20T18:02:11Z"
+                page: 1
+                limit: 20
+                total: 1
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerOrAccountNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}/transactions/export:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+    get:
+      operationId: exportCustomerTransactions
+      summary: Export matching transactions as CSV, XLSX or PDF
+      description: >-
+        Exports all rows matching the filters (page and limit are ignored).
+        Rejected with EXPORT_TOO_LARGE before any bytes are sent when the match
+        count exceeds EXPORT_MAX_ROWS or a PDF resource limit is exceeded. See ADR-009.
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [csv, xlsx, pdf]
+          example: csv
+        - $ref: "#/components/parameters/Q"
+        - $ref: "#/components/parameters/AccountIdFilter"
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/MinAmount"
+        - $ref: "#/components/parameters/MaxAmount"
+        - $ref: "#/components/parameters/CategoryFilter"
+        - $ref: "#/components/parameters/CustomCategoryFilter"
+        - $ref: "#/components/parameters/TypeFilter"
+        - $ref: "#/components/parameters/StatusFilter"
+        - $ref: "#/components/parameters/Sort"
+      responses:
+        "200":
+          description: Export file download.
+          headers:
+            Content-Disposition:
+              description: 'attachment; filename="transactions-{yyyyMMddTHHmmssZ}.{ext}"'
+              schema:
+                type: string
+              example: attachment; filename="transactions-20261221T193000Z.csv"
+            Cache-Control:
+              schema:
+                type: string
+              example: no-store
+          content:
+            text/csv:
+              schema:
+                type: string
+              example: "date,account,reference,type,status,merchant,description,category,payment_method,amount,currency,balance_after\r\n2026-12-20T18:02:11Z,Everyday ••••d17a,BX-7K2M9QX4TD,CARD_PAYMENT,PENDING,Corner Grocer,CORNER GROCER #0412 SPRINGFIELD,GROCERIES,CARD,-25.00,USD,\r\n"
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerOrAccountNotFound"
+        "422":
+          $ref: "#/components/responses/ExportTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}/transactions/{transactionId}:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+      - $ref: "#/components/parameters/TransactionId"
+    get:
+      operationId: getCustomerTransaction
+      summary: Get transaction detail
+      responses:
+        "200":
+          description: Transaction found and owned by the customer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionDetail"
+              example:
+                id: e2b7c9d0-1a2b-4c3d-8e9f-0a1b2c3d4e5f
+                accountId: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
+                reference: BX-Q4ZT8HN2CW
+                type: CARD_PAYMENT
+                status: POSTED
+                direction: DEBIT
+                amount: 42.99
+                signedAmount: -42.99
+                currency: USD
+                paymentMethod: CARD
+                merchantName: StreamFlix
+                merchantDescription: STREAMFLIX.COM 888-555-0100
+                merchantCategoryCode: "4899"
+                cardLast4: "4242"
+                category: ENTERTAINMENT
+                categorySource: AUTO
+                createdAt: "2026-12-02T08:15:00Z"
+                authorizedAt: "2026-12-02T08:15:00Z"
+                postedAt: "2026-12-03T05:00:00Z"
+                balanceAfter: 82.51
+                dispute:
+                  id: 0b9f8e7d-6c5b-4a39-8281-7f6e5d4c3b2a
+                  reference: DP-3N8V2KQ7XR
+                  status: SUBMITTED
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerOrTransactionNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}/transactions/{transactionId}/disputes:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+      - $ref: "#/components/parameters/TransactionId"
+    post:
+      operationId: openDispute
+      summary: Open a dispute on a posted transaction
+      description: Eligibility and lifecycle in specs/SPEC.md section 11.4.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDisputeRequest"
+            example:
+              reason: UNRECOGNIZED
+              narrative: I do not have a StreamFlix subscription.
+      responses:
+        "201":
+          description: Dispute durably recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dispute"
+              example:
+                id: 0b9f8e7d-6c5b-4a39-8281-7f6e5d4c3b2a
+                reference: DP-3N8V2KQ7XR
+                transactionId: e2b7c9d0-1a2b-4c3d-8e9f-0a1b2c3d4e5f
+                accountId: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
+                reason: UNRECOGNIZED
+                narrative: I do not have a StreamFlix subscription.
+                status: SUBMITTED
+                createdAt: "2026-12-21T19:30:00Z"
+                updatedAt: "2026-12-21T19:30:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerOrTransactionNotFound"
+        "409":
+          $ref: "#/components/responses/DisputeAlreadyOpen"
+        "422":
+          $ref: "#/components/responses/DisputeNotAllowed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}/disputes:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+    get:
+      operationId: listDisputes
+      summary: List a customer's disputes, newest first
+      responses:
+        "200":
+          description: Disputes for the customer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DisputeList"
+              example:
+                items:
+                  - id: 0b9f8e7d-6c5b-4a39-8281-7f6e5d4c3b2a
+                    reference: DP-3N8V2KQ7XR
+                    transactionId: e2b7c9d0-1a2b-4c3d-8e9f-0a1b2c3d4e5f
+                    accountId: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
+                    reason: UNRECOGNIZED
+                    status: UNDER_REVIEW
+                    createdAt: "2026-12-21T19:30:00Z"
+                    updatedAt: "2026-12-22T10:00:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}/disputes/{disputeId}:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+      - name: disputeId
+        in: path
+        required: true
+        description: Dispute UUID.
+        schema:
+          type: string
+          format: uuid
+        example: 0b9f8e7d-6c5b-4a39-8281-7f6e5d4c3b2a
+    get:
+      operationId: getDispute
+      summary: Get dispute status
+      responses:
+        "200":
+          description: Dispute found and owned by the customer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dispute"
+              example:
+                id: 0b9f8e7d-6c5b-4a39-8281-7f6e5d4c3b2a
+                reference: DP-3N8V2KQ7XR
+                transactionId: e2b7c9d0-1a2b-4c3d-8e9f-0a1b2c3d4e5f
+                accountId: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
+                reason: UNRECOGNIZED
+                narrative: I do not have a StreamFlix subscription.
+                status: RESOLVED_REFUNDED
+                createdAt: "2026-12-21T19:30:00Z"
+                updatedAt: "2026-12-28T12:00:00Z"
+                resolvedAt: "2026-12-28T12:00:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerOrDisputeNotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -271,6 +705,171 @@ components:
         format: uuid
       example: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
 
+    CustomerId:
+      name: customerId
+      in: path
+      required: true
+      description: Customer UUID. Acts as a bearer capability in this demo (ADR-006).
+      schema:
+        type: string
+        format: uuid
+      example: 3f1c2b9e-0d5a-4c7e-9b8a-1e2f3a4b5c6d
+
+    TransactionId:
+      name: transactionId
+      in: path
+      required: true
+      description: Transaction UUID.
+      schema:
+        type: string
+        format: uuid
+      example: e2b7c9d0-1a2b-4c3d-8e9f-0a1b2c3d4e5f
+
+    Q:
+      name: q
+      in: query
+      required: false
+      description: >-
+        Case-insensitive substring over merchant name, merchant description, note
+        and reference; also matches the exact amount when q is a valid money value.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+      example: grocer
+
+    AccountIdFilter:
+      name: account_id
+      in: query
+      required: false
+      description: Restrict to these accounts (repeatable). Each must belong to the customer.
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          type: string
+          format: uuid
+
+    From:
+      name: from
+      in: query
+      required: false
+      description: Inclusive lower bound on createdAt (ISO-8601 instant with offset).
+      schema:
+        type: string
+        format: date-time
+      example: "2026-12-01T00:00:00Z"
+
+    To:
+      name: to
+      in: query
+      required: false
+      description: Exclusive upper bound on createdAt (ISO-8601 instant with offset). Must be after from.
+      schema:
+        type: string
+        format: date-time
+      example: "2027-01-01T00:00:00Z"
+
+    MinAmount:
+      name: min_amount
+      in: query
+      required: false
+      description: Inclusive minimum amount magnitude.
+      schema:
+        $ref: "#/components/schemas/PositiveMoney"
+
+    MaxAmount:
+      name: max_amount
+      in: query
+      required: false
+      description: Inclusive maximum amount magnitude. Must be at least min_amount.
+      schema:
+        $ref: "#/components/schemas/PositiveMoney"
+
+    CategoryFilter:
+      name: category
+      in: query
+      required: false
+      description: Matches the fixed taxonomy even when a custom category is present.
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          $ref: "#/components/schemas/Category"
+
+    CustomCategoryFilter:
+      name: custom_category_id
+      in: query
+      required: false
+      description: >-
+        Reserved for TX-08. Matches custom category IDs within the authorized
+        account scope; unknown or other customers' IDs match no rows.
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          type: string
+          format: uuid
+
+    TypeFilter:
+      name: type
+      in: query
+      required: false
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          $ref: "#/components/schemas/TransactionType"
+
+    StatusFilter:
+      name: status
+      in: query
+      required: false
+      description: POSTED matches booked rows that are not reversed; REVERSED matches reversed originals.
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          $ref: "#/components/schemas/TransactionStatus"
+
+    Sort:
+      name: sort
+      in: query
+      required: false
+      description: Every sort is tie-broken by id in the same direction.
+      schema:
+        type: string
+        enum: [date_desc, date_asc, amount_desc, amount_asc]
+        default: date_desc
+
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Page number (default 1).
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+      example: 1
+
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Number of transactions per page (default 20, capped at 100).
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+      example: 20
+
   schemas:
     CreateAccountRequest:
       type: object
@@ -300,7 +899,60 @@ components:
         - name
         - email
         - balance
+        - availableBalance
         - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Account nickname.
+        email:
+          type: string
+          format: email
+          description: The owning customer's email (read-only).
+        balance:
+          $ref: "#/components/schemas/Money"
+        availableBalance:
+          $ref: "#/components/schemas/Money"
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateAccountResponse:
+      allOf:
+        - $ref: "#/components/schemas/Account"
+        - type: object
+          required:
+            - customerId
+          properties:
+            customerId:
+              type: string
+              format: uuid
+              description: Customer capability returned only when creating the customer and first account.
+
+    CreateCustomerRequest:
+      type: object
+      required:
+        - name
+        - email
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+          description: Unique, case-insensitive.
+
+    Customer:
+      type: object
+      required:
+        - id
+        - name
+        - email
+        - createdAt
+        - accounts
       properties:
         id:
           type: string
@@ -310,11 +962,28 @@ components:
         email:
           type: string
           format: email
-        balance:
-          $ref: "#/components/schemas/Money"
         createdAt:
           type: string
           format: date-time
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Account"
+
+    OpenAccountRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          description: Account nickname.
+          example: Savings
+        initial_deposit:
+          type: number
+          multipleOf: 0.01
+          minimum: 0
+          example: 50
 
     TransactionRequest:
       type: object
@@ -340,13 +1009,63 @@ components:
         note:
           type: string
 
+    TransactionType:
+      type: string
+      enum:
+        - DEPOSIT
+        - WITHDRAWAL
+        - TRANSFER_IN
+        - TRANSFER_OUT
+        - CARD_PAYMENT
+        - INTEREST
+        - FEE
+        - REVERSAL
+      description: CARD_PAYMENT, INTEREST, FEE and REVERSAL are created internally only.
+
+    TransactionStatus:
+      type: string
+      enum:
+        - PENDING
+        - POSTED
+        - DECLINED
+        - CANCELED
+        - REVERSED
+      description: REVERSED is derived for a posted row referenced by a REVERSAL (ADR-007).
+
+    Category:
+      type: string
+      enum:
+        - GROCERIES
+        - DINING
+        - TRAVEL
+        - TRANSPORT
+        - UTILITIES
+        - HOUSING
+        - SHOPPING
+        - ENTERTAINMENT
+        - HEALTH
+        - EDUCATION
+        - INCOME
+        - TRANSFERS
+        - CASH
+        - FEES_AND_INTEREST
+        - OTHER
+
     Transaction:
       type: object
       required:
         - id
         - accountId
+        - reference
         - type
+        - status
+        - direction
         - amount
+        - signedAmount
+        - currency
+        - paymentMethod
+        - category
+        - categorySource
         - createdAt
       properties:
         id:
@@ -355,20 +1074,179 @@ components:
         accountId:
           type: string
           format: uuid
-        type:
+        reference:
           type: string
-          enum:
-            - DEPOSIT
-            - WITHDRAWAL
-            - TRANSFER_IN
-            - TRANSFER_OUT
+          pattern: "^BX-[0-9A-HJKMNP-TV-Z]{10}$"
+        type:
+          $ref: "#/components/schemas/TransactionType"
+        status:
+          $ref: "#/components/schemas/TransactionStatus"
+        direction:
+          type: string
+          enum: [CREDIT, DEBIT]
         amount:
           $ref: "#/components/schemas/PositiveMoney"
+        signedAmount:
+          $ref: "#/components/schemas/SignedMoney"
+        currency:
+          type: string
+          enum: [USD]
+        paymentMethod:
+          type: string
+          enum: [CARD, ONLINE_BANKING, INTERNAL_TRANSFER, SYSTEM]
+        merchantName:
+          type: string
+        merchantDescription:
+          type: string
+          description: Original raw merchant descriptor.
+        merchantCategoryCode:
+          type: string
+          pattern: "^[0-9]{4}$"
+        cardLast4:
+          type: string
+          pattern: "^[0-9]{4}$"
+          description: Last four digits of a synthetic card. Full card numbers are never returned.
+        category:
+          $ref: "#/components/schemas/Category"
+        categorySource:
+          type: string
+          enum: [AUTO, CUSTOMER]
+        customCategory:
+          type: object
+          description: >-
+            Reserved for TX-08. When present, this is the effective category
+            and categorySource is CUSTOMER; otherwise category is effective.
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              format: uuid
+              description: Customer-scoped category identifier.
+            name:
+              type: string
+              example: Pets
         note:
           type: string
         createdAt:
           type: string
           format: date-time
+          description: Transaction date shown to users; authorisation time for card payments.
+        authorizedAt:
+          type: string
+          format: date-time
+        postedAt:
+          type: string
+          format: date-time
+          description: Present only for POSTED and REVERSED.
+        balanceAfter:
+          allOf:
+            - $ref: "#/components/schemas/SignedMoney"
+          description: Running balance; present only for POSTED and REVERSED.
+        reversesTransactionId:
+          type: string
+          format: uuid
+        reversedByTransactionId:
+          type: string
+          format: uuid
+        declineReason:
+          type: string
+
+    TransactionDetail:
+      allOf:
+        - $ref: "#/components/schemas/Transaction"
+        - type: object
+          properties:
+            dispute:
+              type: object
+              description: Latest dispute on this transaction, if any.
+              required: [id, reference, status]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                reference:
+                  type: string
+                status:
+                  $ref: "#/components/schemas/DisputeStatus"
+
+    DisputeStatus:
+      type: string
+      enum:
+        - SUBMITTED
+        - UNDER_REVIEW
+        - RESOLVED_REFUNDED
+        - RESOLVED_DECLINED
+
+    DisputeReason:
+      type: string
+      enum:
+        - UNRECOGNIZED
+        - DUPLICATE_CHARGE
+        - INCORRECT_AMOUNT
+        - GOODS_NOT_RECEIVED
+        - OTHER
+
+    CreateDisputeRequest:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          $ref: "#/components/schemas/DisputeReason"
+        narrative:
+          type: string
+          maxLength: 1000
+          description: Required when reason is OTHER.
+
+    Dispute:
+      type: object
+      required:
+        - id
+        - reference
+        - transactionId
+        - accountId
+        - reason
+        - status
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference:
+          type: string
+          pattern: "^DP-[0-9A-HJKMNP-TV-Z]{10}$"
+        transactionId:
+          type: string
+          format: uuid
+        accountId:
+          type: string
+          format: uuid
+        reason:
+          $ref: "#/components/schemas/DisputeReason"
+        narrative:
+          type: string
+        status:
+          $ref: "#/components/schemas/DisputeStatus"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        resolvedAt:
+          type: string
+          format: date-time
+
+    DisputeList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Dispute"
 
     TransactionPage:
       type: object
@@ -399,8 +1277,8 @@ components:
       properties:
         transactions:
           type: array
-          description: The source TRANSFER_OUT and destination TRANSFER_IN entries.
-          minItems: 2
+          description: The source TRANSFER_OUT entry and, only when within the caller's authorized scope, the destination TRANSFER_IN entry.
+          minItems: 1
           maxItems: 2
           items:
             $ref: "#/components/schemas/Transaction"
@@ -434,6 +1312,12 @@ components:
       description: JSON decimal amount with at most two fractional digits.
       example: 125.5
 
+    SignedMoney:
+      type: number
+      multipleOf: 0.01
+      description: Signed JSON decimal amount with at most two fractional digits; negative for debits.
+      example: -25
+
     PositiveMoney:
       type: number
       exclusiveMinimum: 0
@@ -457,6 +1341,12 @@ components:
             - ACCOUNT_NOT_FOUND
             - EMAIL_ALREADY_EXISTS
             - INSUFFICIENT_FUNDS
+            - CUSTOMER_NOT_FOUND
+            - TRANSACTION_NOT_FOUND
+            - DISPUTE_NOT_FOUND
+            - DISPUTE_ALREADY_OPEN
+            - DISPUTE_NOT_ALLOWED
+            - EXPORT_TOO_LARGE
             - INTERNAL_ERROR
             - NOT_FOUND
             - HTTP_ERROR
@@ -467,7 +1357,10 @@ components:
 
   responses:
     ValidationError:
-      description: Bad or missing field, non-positive transaction amount, or amount with more than two decimal places.
+      description: >-
+        Bad or missing field, non-positive amount, more than two decimal places,
+        malformed UUID, unknown enum value, malformed instant, from not before to,
+        min_amount greater than max_amount, or missing/unknown export format.
       content:
         application/json:
           schema:
@@ -494,7 +1387,7 @@ components:
             error: An account with this email already exists.
             code: EMAIL_ALREADY_EXISTS
     InsufficientFunds:
-      description: The account balance is less than the requested withdrawal.
+      description: The account's available balance (balance minus pending holds) is less than the requested amount.
       content:
         application/json:
           schema:
@@ -502,6 +1395,87 @@ components:
           example:
             error: Insufficient funds.
             code: INSUFFICIENT_FUNDS
+    CustomerNotFound:
+      description: The requested customer does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+          example:
+            error: Customer not found.
+            code: CUSTOMER_NOT_FOUND
+    CustomerOrAccountNotFound:
+      description: The customer does not exist, or an account_id filter names an account it does not own.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+          examples:
+            customer:
+              value:
+                error: Customer not found.
+                code: CUSTOMER_NOT_FOUND
+            account:
+              value:
+                error: Account not found.
+                code: ACCOUNT_NOT_FOUND
+    CustomerOrTransactionNotFound:
+      description: The customer does not exist, or the transaction does not exist or is not owned by the customer.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+          examples:
+            customer:
+              value:
+                error: Customer not found.
+                code: CUSTOMER_NOT_FOUND
+            transaction:
+              value:
+                error: Transaction not found.
+                code: TRANSACTION_NOT_FOUND
+    CustomerOrDisputeNotFound:
+      description: The customer does not exist, or the dispute does not exist or is not owned by the customer.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+          examples:
+            customer:
+              value:
+                error: Customer not found.
+                code: CUSTOMER_NOT_FOUND
+            dispute:
+              value:
+                error: Dispute not found.
+                code: DISPUTE_NOT_FOUND
+    DisputeAlreadyOpen:
+      description: The transaction already has a SUBMITTED or UNDER_REVIEW dispute.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+          example:
+            error: This transaction already has an open dispute (DP-3N8V2KQ7XR).
+            code: DISPUTE_ALREADY_OPEN
+    DisputeNotAllowed:
+      description: The transaction is not eligible for a dispute (see specs/SPEC.md section 11.4).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+          example:
+            error: Pending transactions cannot be disputed yet.
+            code: DISPUTE_NOT_ALLOWED
+    ExportTooLarge:
+      description: The row cap or a PDF resource limit is exceeded; returned before any file bytes are sent.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+          example:
+            error: 12500 transactions match; exports are limited to 10000. Narrow the filters and try again.
+            code: EXPORT_TOO_LARGE
     InternalError:
       description: An unhandled server error. The response body does not contain a stack trace.
       content:
