@@ -192,7 +192,7 @@ Type: Inter (700/800 for balances, 400/500 for UI); JetBrains Mono for account I
 | `EXPORT_MAX_ROWS` | `10000` | Row cap for exports (ADR-009) |
 | `DISPUTE_WINDOW_DAYS` | `60` | Days after `postedAt` during which a dispute may be opened (§11.4) |
 | `CARD_HOLD_EXPIRY_DAYS` | `7` | Days before an uncaptured card hold is canceled (ADR-007) |
-| `BANK_TIMEZONE` | `UTC` | IANA zone for statement periods and business dates (ADR-010); invalid → startup fails |
+| `BANK_TIMEZONE` | `UTC` | IANA zone for statement periods and business dates (ADR-010); invalid or changed after issuance → startup fails |
 | `STATEMENT_RETENTION_MONTHS` | `84` | Number of most recent closed months a customer can access (1–1200; ADR-010) |
 
 ## 10. Definition of done (every issue)
@@ -408,7 +408,7 @@ Epic #104 (ST-01 to ST-10). Decisions: ADR-010. Money is `long` cents end to end
 ### 13.1 Model
 | Concept | Definition |
 |---|---|
-| Period | `periodType` is `MONTHLY`, `QUARTERLY` or `ANNUAL` (ST-01). A period is one calendar month, quarter (Jan–Mar, Apr–Jun, Jul–Sep, Oct–Dec) or year in `BANK_TIMEZONE`, half-open `[periodStart, periodEnd)` business dates. `periodStartAt`/`periodEndAt` are the matching instants (`date.atStartOfDay(zone)`). `period` is `YYYY-MM`, `YYYY-Qn` or `YYYY`. A monthly period starts at the previous monthly statement's `periodEndAt`, so periods never overlap or leave gaps. A quarterly or annual period spans its constituent monthly periods exactly; in the quarter or year when the account opened, it starts at the account's first month. |
+| Period | `periodType` is `MONTHLY`, `QUARTERLY` or `ANNUAL` (ST-01). A period is one calendar month, quarter (Jan–Mar, Apr–Jun, Jul–Sep, Oct–Dec) or year in `BANK_TIMEZONE`, half-open `[periodStart, periodEnd)` business dates. `periodStartAt`/`periodEndAt` are the matching instants (`date.atStartOfDay(zone)`). `period` is `YYYY-MM`, `YYYY-Qn` or `YYYY`. A monthly period starts at the previous monthly statement's `periodEndAt`, so periods never overlap or leave gaps. The bank timezone is fixed after the first statement is issued (ADR-010 D1). A quarterly or annual period spans its constituent monthly periods exactly; in the quarter or year when the account opened, it starts at the account's first month. |
 | Membership | Stored-POSTED rows with `periodStartAt ≤ postedAt < periodEndAt`, ordered by `posting_seq`. This includes reversed originals and `REVERSAL` rows. PENDING, DECLINED and CANCELED rows are never included. Posting date = `postedAt` in the bank zone. |
 | Statement | Immutable snapshot per account, period type and period (`revision` = 1). The header holds the account nickname and customer name as issued, plus period type, period, timezone, figures, `lineCount`, `issuedAt`, `verificationCode` and `contentSha256`. |
 | Statement line | `lineNumber`, `transactionId`, `reference`, `postingDate`, `transactionDate` (`createdAt`), `postedAt`, `type`, `direction`, `amount`, `signedAmount`, `description` (merchant name, else note, else type label), `balanceAfter`, `reversed` (reversal posted before `periodEndAt`), `reversesTransactionId?`. |
@@ -430,6 +430,7 @@ Epic #104 (ST-01 to ST-10). Decisions: ADR-010. Money is `long` cents end to end
    - insert the statement, its lines and an optional notification (§13.6).
 4. **Idempotent:** a unique index on `(account_id, period_type, period_key, revision)` with `INSERT ... ON CONFLICT DO NOTHING` ensures that reruns, restarts or two instances produce exactly one statement per account, period type and period.
 5. Statements and lines are never updated or deleted. Database triggers reject `UPDATE`/`DELETE`.
+6. **Timezone lock:** the first issuance stores the configured IANA zone ID in a locked singleton database row in the same transaction as the statement. Every issuance locks and checks that row; its ID cannot be changed or cleared once set. A different ID fails startup, or, if an instance started before the first issuance, stops its generation and makes the `statements` health check unhealthy. Changes before first issuance and DST transitions within the same zone remain allowed. Tests must cover a change before issuance, rollback of a failed first issuance, a UTC January statement followed by an attempted `America/New_York` restart, the reverse change, concurrent instances with different zones, and contiguous advancing periods across DST in an unchanged zone.
 
 ### 13.3 Reconciliation and integrity
 These rules apply identically to `MONTHLY`, `QUARTERLY` and `ANNUAL` statements.

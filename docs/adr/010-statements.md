@@ -74,11 +74,18 @@ the decisions and the options that were rejected.
   - `PENDING`, `DECLINED` and `CANCELED` rows are never on a statement and
     never affect its totals (§12.4 J2).
 - **Chaining.** A period always starts at the previous statement's
-  `periodEndAt`. Periods therefore never overlap or leave a gap, even if
-  `BANK_TIMEZONE` changes between runs. After a zone change, the next period
-  ends at the first month boundary in the new zone strictly after its start,
-  so that one period may be slightly shorter or longer than a month.
-  `period` (`YYYY-MM`) is the month that contains `periodEnd − 1 day`.
+  `periodEndAt`. With a fixed bank timezone, periods never overlap or leave a
+  gap, and `period` (`YYYY-MM`) advances with each calendar month.
+- **Timezone lock.** `BANK_TIMEZONE` may change before the first statement is
+  issued, but not afterwards, including across restarts or instances. The
+  first issuance locks the singleton D4 timezone row and stores the configured
+  IANA zone ID in the same transaction as the statement. Every issuance locks
+  that row and checks the configured ID before generating a statement. A
+  different ID fails closed: startup fails if the stored ID already differs;
+  an instance that started before the first issuance stops generation and
+  reports the `statements` health check unhealthy on a mismatch. The stored ID
+  cannot be changed or cleared once set, even if a statement is out of retention.
+  DST transitions within the same zone are not timezone changes.
 - **First period.** An account's first period is the month that contains its
   `created_at` business date, with an opening balance of 0. Unless it is
   outside retention (D5), every month in which the account exists gets a
@@ -111,6 +118,8 @@ the decisions and the options that were rejected.
 - Bad: every posting path must set `posted_at` under the lock. The backend issue
   that implements statements must change the ADR-007 write path and add a
   regression test.
+- Bad: changing the bank timezone after issuance requires a future migration
+  and an explicit new decision; configuration alone cannot change it.
 
 ### D1a. Quarterly and annual statements (ST-01)
 
@@ -344,6 +353,12 @@ says the statement is not available yet.
 ### D4. Schema (one Flyway migration)
 
 ```sql
+CREATE TABLE statement_timezone (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  timezone text
+);
+INSERT INTO statement_timezone (singleton, timezone) VALUES (true, NULL);
+
 CREATE TABLE statements (
   id uuid PRIMARY KEY,
   account_id uuid NOT NULL REFERENCES accounts (id),
@@ -400,9 +415,10 @@ CREATE INDEX idx_tx_account_posted ON transactions (account_id, posted_at) WHERE
 ```
 
 The schema also adds the D9 tables and the immutability triggers on both
-statement tables. `customer_id` is copied from the account at issue time; ADR-006
-accounts never change owner. Overflow in `bigint` arithmetic raises an error
-rather than wrapping (ADR-002).
+statement tables. A trigger prevents deletion of the singleton timezone row
+and changes to its timezone once set (D1). `customer_id` is copied from the
+account at issue time; ADR-006 accounts never change owner. Overflow in `bigint`
+arithmetic raises an error rather than wrapping (ADR-002).
 
 ### D5. Retention and out-of-retention behaviour
 
