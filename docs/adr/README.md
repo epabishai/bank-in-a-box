@@ -15,3 +15,4 @@ is defined in [`specs/SPEC.md`](../../specs/SPEC.md).
 | [ADR-007](007-transaction-lifecycle.md) | Transaction status, holds, references, and running balance written at posting |
 | [ADR-008](008-search-and-filtering.md) | Search with `pg_trgm`, shared filters, `page`/`limit` paging |
 | [ADR-009](009-exports.md) | CSV/XLSX/PDF exports with Commons CSV, POI and PDFBox |
+| [ADR-010](010-statements.md) | Monthly statements as immutable hashed snapshots; reconciliation, retention, verification, delivery preference and in-app notifications |

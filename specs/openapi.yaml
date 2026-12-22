@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Bank in a Box API
   version: 1.0.0
-  description: API contract derived from specs/SPEC.md sections 5, 6 and 11.
+  description: API contract derived from specs/SPEC.md sections 5, 6, 11 and 13.
 servers:
   - url: /
     description: Same-origin application
@@ -674,6 +674,771 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/customers/{customerId}/statements:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+    get:
+      operationId: listStatements
+      summary: List monthly, quarterly and annual statements within the retention window (ST-01)
+      description: >-
+        Newest periodEnd first, then ANNUAL, QUARTERLY, MONTHLY, then account
+        nickname. Out-of-retention statements are omitted. Rules in
+        specs/SPEC.md section 13 and ADR-010.
+      parameters:
+        - $ref: "#/components/parameters/AccountIdFilter"
+        - name: period_type
+          in: query
+          required: false
+          description: Repeatable period-type filter; default all types. Unknown values return 400.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/PeriodType"
+          example: [MONTHLY, QUARTERLY]
+        - name: year
+          in: query
+          required: false
+          description: Only statements whose period ends within this calendar year.
+          schema:
+            type: integer
+            minimum: 1970
+            maximum: 9999
+          example: 2026
+      responses:
+        "200":
+          description: Statements available to the customer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementList"
+              examples:
+                monthly:
+                  summary: A monthly statement
+                  value:
+                    timezone: UTC
+                    retentionStartMonth: "2019-12"
+                    items:
+                      - id: 5c2d7e9a-3b4f-4a1e-8d6c-9f0e1a2b3c4d
+                        accountId: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
+                        accountName: Everyday
+                        accountMasked: "••••d17a"
+                        periodType: MONTHLY
+                        period: "2026-11"
+                        periodStart: "2026-11-01"
+                        periodEnd: "2026-12-01"
+                        periodStartAt: "2026-11-01T00:00:00Z"
+                        periodEndAt: "2026-12-01T00:00:00Z"
+                        timezone: UTC
+                        revision: 1
+                        currency: USD
+                        issuedAt: "2026-12-01T00:05:12Z"
+                        verificationCode: SV-4F7K2M9QX4TD8HNB
+                        contentSha256: 9f2c1e4b7a6d5c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a291807f6e5d4c3b2
+                        lineCount: 3
+                        figures:
+                          openingBalance: 0
+                          totalCredits: 150.5
+                          totalDebits: 10
+                          closingBalance: 140.5
+                          creditCount: 2
+                          debitCount: 1
+                          deposits: 150.5
+                          withdrawals: 10
+                          interest: 0
+                          fees: 0
+                          creditAdjustments: 0
+                          debitAdjustments: 0
+                quarterly:
+                  summary: A quarterly statement (period_type=QUARTERLY)
+                  value:
+                    timezone: UTC
+                    retentionStartMonth: "2019-12"
+                    items:
+                      - id: 0e4a6c8b-2d1f-4b3a-9c5e-7f8a1b2c3d4e
+                        accountId: 4b6d8f0a-2c4e-4a6b-8d0f-1a3c5e7a9b0d
+                        accountName: Bills
+                        accountMasked: "••••9b0d"
+                        periodType: QUARTERLY
+                        period: "2026-Q3"
+                        periodStart: "2026-07-01"
+                        periodEnd: "2026-10-01"
+                        periodStartAt: "2026-07-01T00:00:00Z"
+                        periodEndAt: "2026-10-01T00:00:00Z"
+                        timezone: UTC
+                        revision: 1
+                        currency: USD
+                        issuedAt: "2026-10-01T00:05:40Z"
+                        verificationCode: SV-8H2K4M6N8P0Q2R4S
+                        contentSha256: 3b7e0c9a5d1f4e2b8a6c0d9e7f1a3b5c2d4e6f8a0b1c3d5e7f9a2b4c6d8e0f1a
+                        lineCount: 22
+                        figures:
+                          openingBalance: 400
+                          totalCredits: 3000.75
+                          totalDebits: 2650.25
+                          closingBalance: 750.5
+                          creditCount: 4
+                          debitCount: 18
+                          deposits: 3000
+                          withdrawals: 2650.25
+                          interest: 0.75
+                          fees: 0
+                          creditAdjustments: 0
+                          debitAdjustments: 0
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerOrAccountNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}/statements/{statementId}:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+      - $ref: "#/components/parameters/StatementId"
+    get:
+      operationId: getStatement
+      summary: Get a statement with its figures and lines
+      description: >-
+        Immutable snapshot as issued. The content hash is recomputed on read; a
+        mismatch returns 500 INTERNAL_ERROR (fail closed).
+      responses:
+        "200":
+          description: Statement found, owned by the customer and within retention.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Statement"
+              example:
+                id: 5c2d7e9a-3b4f-4a1e-8d6c-9f0e1a2b3c4d
+                accountId: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
+                accountName: Everyday
+                accountMasked: "••••d17a"
+                customerName: Ada Lovelace
+                periodType: MONTHLY
+                period: "2026-11"
+                periodStart: "2026-11-01"
+                periodEnd: "2026-12-01"
+                periodStartAt: "2026-11-01T00:00:00Z"
+                periodEndAt: "2026-12-01T00:00:00Z"
+                timezone: UTC
+                revision: 1
+                currency: USD
+                issuedAt: "2026-12-01T00:05:12Z"
+                verificationCode: SV-4F7K2M9QX4TD8HNB
+                contentSha256: 9f2c1e4b7a6d5c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a291807f6e5d4c3b2
+                lineCount: 3
+                figures:
+                  openingBalance: 0
+                  totalCredits: 150.5
+                  totalDebits: 10
+                  closingBalance: 140.5
+                  creditCount: 2
+                  debitCount: 1
+                  deposits: 150.5
+                  withdrawals: 10
+                  interest: 0
+                  fees: 0
+                  creditAdjustments: 0
+                  debitAdjustments: 0
+                lines:
+                  - lineNumber: 1
+                    transactionId: 6d5f17da-00ca-49a3-b7d7-21b9f1fb74eb
+                    reference: BX-6D5F17DA00
+                    postingDate: "2026-11-18"
+                    transactionDate: "2026-11-18T16:19:09Z"
+                    postedAt: "2026-11-18T16:19:09Z"
+                    type: DEPOSIT
+                    direction: CREDIT
+                    amount: 125.5
+                    signedAmount: 125.5
+                    description: Opening deposit
+                    balanceAfter: 125.5
+                    reversed: false
+                  - lineNumber: 2
+                    transactionId: 1f3e5d7c-9b2a-4c6e-8f0a-2b4d6f8a0c1e
+                    reference: BX-1F3E5D7C9B
+                    postingDate: "2026-11-18"
+                    transactionDate: "2026-11-18T17:02:00Z"
+                    postedAt: "2026-11-18T17:02:00Z"
+                    type: DEPOSIT
+                    direction: CREDIT
+                    amount: 25
+                    signedAmount: 25
+                    description: Paycheck
+                    balanceAfter: 150.5
+                    reversed: false
+                  - lineNumber: 3
+                    transactionId: 90720c64-94cf-4363-9c84-c3da16c34644
+                    reference: BX-90720C6494
+                    postingDate: "2026-11-18"
+                    transactionDate: "2026-11-18T18:45:30Z"
+                    postedAt: "2026-11-18T18:45:30Z"
+                    type: WITHDRAWAL
+                    direction: DEBIT
+                    amount: 10
+                    signedAmount: -10
+                    description: Cash withdrawal
+                    balanceAfter: 140.5
+                    reversed: false
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerOrStatementNotFound"
+        "410":
+          $ref: "#/components/responses/StatementOutsideRetention"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}/statements/{statementId}/pdf:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+      - $ref: "#/components/parameters/StatementId"
+    get:
+      operationId: getStatementPdf
+      summary: Download or preview the statement PDF
+      description: >-
+        Rendered from the immutable snapshot with PDFBox under the ADR-009 limits.
+        A limit breach returns EXPORT_TOO_LARGE before any bytes are sent.
+        Filename statement-{period}.pdf, e.g. statement-2026-11.pdf,
+        statement-2026-Q3.pdf or statement-2025.pdf (ST-02 download with
+        disposition=attachment; ST-03 preview with disposition=inline).
+      parameters:
+        - $ref: "#/components/parameters/Disposition"
+      responses:
+        "200":
+          $ref: "#/components/responses/PdfDocument"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerOrStatementNotFound"
+        "410":
+          $ref: "#/components/responses/StatementOutsideRetention"
+        "422":
+          $ref: "#/components/responses/ExportTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}/consolidated-statements/{period}:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+      - $ref: "#/components/parameters/Period"
+    get:
+      operationId: getConsolidatedStatement
+      summary: Consolidated statement across all of a customer's accounts for one month, quarter or year (ST-08)
+      description: >-
+        Composed from the per-account statements of the period; the period
+        format (YYYY-MM, YYYY-Qn, YYYY) selects the period type. If any
+        expected account statement is missing, the response is 404
+        STATEMENT_NOT_FOUND; a partial statement is never returned. Totals
+        include transfers between the customer's own accounts.
+      responses:
+        "200":
+          description: Consolidated statement.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsolidatedStatement"
+              example:
+                periodType: MONTHLY
+                period: "2026-11"
+                timezone: UTC
+                currency: USD
+                accounts:
+                  - id: 5c2d7e9a-3b4f-4a1e-8d6c-9f0e1a2b3c4d
+                    accountId: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
+                    accountName: Everyday
+                    accountMasked: "••••d17a"
+                    periodType: MONTHLY
+                    period: "2026-11"
+                    periodStart: "2026-11-01"
+                    periodEnd: "2026-12-01"
+                    periodStartAt: "2026-11-01T00:00:00Z"
+                    periodEndAt: "2026-12-01T00:00:00Z"
+                    timezone: UTC
+                    revision: 1
+                    currency: USD
+                    issuedAt: "2026-12-01T00:05:12Z"
+                    verificationCode: SV-4F7K2M9QX4TD8HNB
+                    contentSha256: 9f2c1e4b7a6d5c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a291807f6e5d4c3b2
+                    lineCount: 3
+                    figures:
+                      openingBalance: 0
+                      totalCredits: 150.5
+                      totalDebits: 10
+                      closingBalance: 140.5
+                      creditCount: 2
+                      debitCount: 1
+                      deposits: 150.5
+                      withdrawals: 10
+                      interest: 0
+                      fees: 0
+                      creditAdjustments: 0
+                      debitAdjustments: 0
+                totals:
+                  openingBalance: 0
+                  totalCredits: 150.5
+                  totalDebits: 10
+                  closingBalance: 140.5
+                  creditCount: 2
+                  debitCount: 1
+                  deposits: 150.5
+                  withdrawals: 10
+                  interest: 0
+                  fees: 0
+                  creditAdjustments: 0
+                  debitAdjustments: 0
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerOrStatementNotFound"
+        "410":
+          $ref: "#/components/responses/StatementOutsideRetention"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}/consolidated-statements/{period}/pdf:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+      - $ref: "#/components/parameters/Period"
+    get:
+      operationId: getConsolidatedStatementPdf
+      summary: Download or preview the consolidated statement PDF
+      description: Filename consolidated-statement-{period}.pdf (period YYYY-MM, YYYY-Qn or YYYY). Each account section shows its own verification code.
+      parameters:
+        - $ref: "#/components/parameters/Disposition"
+      responses:
+        "200":
+          $ref: "#/components/responses/PdfDocument"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerOrStatementNotFound"
+        "410":
+          $ref: "#/components/responses/StatementOutsideRetention"
+        "422":
+          $ref: "#/components/responses/ExportTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}/reports/activity:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+    get:
+      operationId: getActivityReport
+      summary: Custom-range activity report, not an official statement (ST-04)
+      description: >-
+        Computed from the ledger over whole business dates [from, to) in
+        BANK_TIMEZONE, using the statement integrity checks. More than
+        EXPORT_MAX_ROWS lines in total returns EXPORT_TOO_LARGE.
+      parameters:
+        - $ref: "#/components/parameters/FromDate"
+        - $ref: "#/components/parameters/ToDate"
+        - $ref: "#/components/parameters/AccountIdFilter"
+      responses:
+        "200":
+          description: Activity report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivityReport"
+              example:
+                official: false
+                from: "2026-12-01"
+                to: "2026-12-15"
+                timezone: UTC
+                currency: USD
+                generatedAt: "2026-12-21T19:30:00Z"
+                accounts:
+                  - accountId: 2b360f2d-c2a8-4fb9-9699-d7f84663ebc6
+                    accountName: Savings
+                    accountMasked: "••••ebc6"
+                    figures:
+                      openingBalance: 0
+                      totalCredits: 50
+                      totalDebits: 0
+                      closingBalance: 50
+                      creditCount: 1
+                      debitCount: 0
+                      deposits: 50
+                      withdrawals: 0
+                      interest: 0
+                      fees: 0
+                      creditAdjustments: 0
+                      debitAdjustments: 0
+                    lines:
+                      - lineNumber: 1
+                        transactionId: 3c5e7a9b-1d2f-4a6c-8e0b-2d4f6a8c0e1a
+                        reference: BX-3C5E7A9B1D
+                        postingDate: "2026-12-01"
+                        transactionDate: "2026-12-01T09:00:00Z"
+                        postedAt: "2026-12-01T09:00:00Z"
+                        type: DEPOSIT
+                        direction: CREDIT
+                        amount: 50
+                        signedAmount: 50
+                        description: Deposit
+                        balanceAfter: 50
+                        reversed: false
+                totals:
+                  openingBalance: 0
+                  totalCredits: 50
+                  totalDebits: 0
+                  closingBalance: 50
+                  creditCount: 1
+                  debitCount: 0
+                  deposits: 50
+                  withdrawals: 0
+                  interest: 0
+                  fees: 0
+                  creditAdjustments: 0
+                  debitAdjustments: 0
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerOrAccountNotFound"
+        "410":
+          $ref: "#/components/responses/StatementOutsideRetention"
+        "422":
+          $ref: "#/components/responses/ExportTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}/reports/activity/pdf:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+    get:
+      operationId: getActivityReportPdf
+      summary: Download or preview the activity report PDF
+      description: >-
+        Labelled "Activity report — not an official statement".
+        Filename activity-report-{from}-{to}.pdf.
+      parameters:
+        - $ref: "#/components/parameters/FromDate"
+        - $ref: "#/components/parameters/ToDate"
+        - $ref: "#/components/parameters/AccountIdFilter"
+        - $ref: "#/components/parameters/Disposition"
+      responses:
+        "200":
+          $ref: "#/components/responses/PdfDocument"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerOrAccountNotFound"
+        "410":
+          $ref: "#/components/responses/StatementOutsideRetention"
+        "422":
+          $ref: "#/components/responses/ExportTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}/annual-summaries/{year}:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+      - $ref: "#/components/parameters/Year"
+    get:
+      operationId: getAnnualSummary
+      summary: Annual summary for a completed calendar year (ST-10)
+      description: >-
+        Non-official overview composed from the year's monthly statements;
+        distinct from the official ANNUAL statement (ST-01). A missing expected
+        month, or a year with no statements, returns 404 STATEMENT_NOT_FOUND.
+        Not a tax document.
+      parameters:
+        - $ref: "#/components/parameters/AccountIdFilter"
+      responses:
+        "200":
+          description: Annual summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnnualSummary"
+              example:
+                year: 2025
+                timezone: UTC
+                currency: USD
+                accounts:
+                  - accountId: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
+                    accountName: Everyday
+                    accountMasked: "••••d17a"
+                    figures:
+                      openingBalance: 0
+                      totalCredits: 1200
+                      totalDebits: 450.25
+                      closingBalance: 749.75
+                      creditCount: 14
+                      debitCount: 31
+                      deposits: 1196.9
+                      withdrawals: 445.25
+                      interest: 3.1
+                      fees: 5
+                      creditAdjustments: 0
+                      debitAdjustments: 0
+                    months:
+                      - period: "2025-12"
+                        statementId: 7e1a2b3c-4d5e-4f60-8a9b-0c1d2e3f4a5b
+                        figures:
+                          openingBalance: 0
+                          totalCredits: 1200
+                          totalDebits: 450.25
+                          closingBalance: 749.75
+                          creditCount: 14
+                          debitCount: 31
+                          deposits: 1196.9
+                          withdrawals: 445.25
+                          interest: 3.1
+                          fees: 5
+                          creditAdjustments: 0
+                          debitAdjustments: 0
+                totals:
+                  openingBalance: 0
+                  totalCredits: 1200
+                  totalDebits: 450.25
+                  closingBalance: 749.75
+                  creditCount: 14
+                  debitCount: 31
+                  deposits: 1196.9
+                  withdrawals: 445.25
+                  interest: 3.1
+                  fees: 5
+                  creditAdjustments: 0
+                  debitAdjustments: 0
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerAccountOrStatementNotFound"
+        "410":
+          $ref: "#/components/responses/StatementOutsideRetention"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}/annual-summaries/{year}/pdf:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+      - $ref: "#/components/parameters/Year"
+    get:
+      operationId: getAnnualSummaryPdf
+      summary: Download or preview the annual summary PDF
+      description: Labelled "Annual summary — not a tax document". Filename annual-summary-{YYYY}.pdf.
+      parameters:
+        - $ref: "#/components/parameters/AccountIdFilter"
+        - $ref: "#/components/parameters/Disposition"
+      responses:
+        "200":
+          $ref: "#/components/responses/PdfDocument"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerAccountOrStatementNotFound"
+        "410":
+          $ref: "#/components/responses/StatementOutsideRetention"
+        "422":
+          $ref: "#/components/responses/ExportTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}/statement-preferences:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+    get:
+      operationId: getStatementPreferences
+      summary: Get the statement delivery preference, current disclosure and change history
+      responses:
+        "200":
+          description: Current preference. Customers with no history are on PAPER.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementPreferences"
+              example:
+                delivery: PAPER
+                currentDisclosure:
+                  version: E-DELIVERY-2026-12
+                  text: Statements will be available online instead of by post. You can switch back to paper at any time.
+                history: []
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      operationId: updateStatementPreferences
+      summary: Change the statement delivery preference
+      description: >-
+        ELECTRONIC requires consent=true and the current disclosureVersion;
+        otherwise 400. Setting the current value again returns 200 without a new
+        history entry. Changes are append-only and effective from changedAt.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateStatementPreferencesRequest"
+            example:
+              delivery: ELECTRONIC
+              consent: true
+              disclosureVersion: E-DELIVERY-2026-12
+      responses:
+        "200":
+          description: Preference after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementPreferences"
+              example:
+                delivery: ELECTRONIC
+                consentedAt: "2026-12-21T19:30:00Z"
+                disclosureVersion: E-DELIVERY-2026-12
+                effectiveFrom: "2026-12-21T19:30:00Z"
+                currentDisclosure:
+                  version: E-DELIVERY-2026-12
+                  text: Statements will be available online instead of by post. You can switch back to paper at any time.
+                history:
+                  - delivery: ELECTRONIC
+                    changedAt: "2026-12-21T19:30:00Z"
+                    consentedAt: "2026-12-21T19:30:00Z"
+                    disclosureVersion: E-DELIVERY-2026-12
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}/notifications:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+    get:
+      operationId: listNotifications
+      summary: List in-app notifications, newest first (ST-06)
+      description: The 50 most recent notifications. Messages never contain amounts or balances.
+      responses:
+        "200":
+          description: Notifications for the customer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationList"
+              example:
+                unreadCount: 1
+                items:
+                  - id: 2a4c6e8f-0b1d-4f3a-9c5e-7a9b1c3d5e7f
+                    type: STATEMENT_AVAILABLE
+                    message: Your November 2026 statement for Everyday ••••d17a is available.
+                    statementId: 5c2d7e9a-3b4f-4a1e-8d6c-9f0e1a2b3c4d
+                    accountId: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
+                    createdAt: "2026-12-01T00:05:12Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/customers/{customerId}/notifications/{notificationId}/read:
+    parameters:
+      - $ref: "#/components/parameters/CustomerId"
+      - name: notificationId
+        in: path
+        required: true
+        description: Notification UUID.
+        schema:
+          type: string
+          format: uuid
+        example: 2a4c6e8f-0b1d-4f3a-9c5e-7a9b1c3d5e7f
+    post:
+      operationId: markNotificationRead
+      summary: Mark a notification read (idempotent)
+      responses:
+        "200":
+          description: Notification after marking it read.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notification"
+              example:
+                id: 2a4c6e8f-0b1d-4f3a-9c5e-7a9b1c3d5e7f
+                type: STATEMENT_AVAILABLE
+                message: Your November 2026 statement for Everyday ••••d17a is available.
+                statementId: 5c2d7e9a-3b4f-4a1e-8d6c-9f0e1a2b3c4d
+                accountId: 8a0f4e3a-6fd5-4e8e-a53a-2d522bb0d17a
+                createdAt: "2026-12-01T00:05:12Z"
+                readAt: "2026-12-21T19:31:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerOrNotificationNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/statements/verify/{verificationCode}:
+    parameters:
+      - name: verificationCode
+        in: path
+        required: true
+        description: Code printed on the statement PDF (uppercase).
+        schema:
+          type: string
+          pattern: "^SV-[0-9A-HJKMNP-TV-Z]{16}$"
+        example: SV-4F7K2M9QX4TD8HNB
+    get:
+      operationId: verifyStatement
+      summary: Public statement verification (ST-09)
+      description: >-
+        Requires no customer ID. Discloses only document-level facts the holder
+        of the PDF already has, so a recipient can compare them. Never returns
+        customer or account IDs, names, email, nickname or transaction lines.
+        Sent with Cache-Control no-store.
+      responses:
+        "200":
+          description: The code matches an issued statement within retention.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementVerification"
+              example:
+                status: VALID
+                verificationCode: SV-4F7K2M9QX4TD8HNB
+                periodType: MONTHLY
+                period: "2026-11"
+                periodStart: "2026-11-01"
+                periodEnd: "2026-12-01"
+                timezone: UTC
+                revision: 1
+                issuedAt: "2026-12-01T00:05:12Z"
+                accountMasked: "••••d17a"
+                currency: USD
+                lineCount: 3
+                contentSha256: 9f2c1e4b7a6d5c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a291807f6e5d4c3b2
+                figures:
+                  openingBalance: 0
+                  totalCredits: 150.5
+                  totalDebits: 10
+                  closingBalance: 140.5
+                  creditCount: 2
+                  debitCount: 1
+                  deposits: 150.5
+                  withdrawals: 10
+                  interest: 0
+                  fees: 0
+                  creditAdjustments: 0
+                  debitAdjustments: 0
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/StatementNotFound"
+        "410":
+          $ref: "#/components/responses/StatementOutsideRetention"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/health:
     get:
       operationId: getHealth
@@ -869,6 +1634,76 @@ components:
         maximum: 100
         default: 20
       example: 20
+
+    StatementId:
+      name: statementId
+      in: path
+      required: true
+      description: Statement UUID.
+      schema:
+        type: string
+        format: uuid
+      example: 5c2d7e9a-3b4f-4a1e-8d6c-9f0e1a2b3c4d
+
+    Period:
+      name: period
+      in: path
+      required: true
+      description: >-
+        Statement period, YYYY-MM (month), YYYY-Qn (quarter) or YYYY (year);
+        the format selects the period type. Must be a closed period.
+      schema:
+        $ref: "#/components/schemas/StatementPeriod"
+      examples:
+        month:
+          value: "2026-11"
+        quarter:
+          value: "2026-Q3"
+        year:
+          value: "2025"
+
+    Year:
+      name: year
+      in: path
+      required: true
+      description: Completed calendar year in BANK_TIMEZONE.
+      schema:
+        type: integer
+        minimum: 1970
+        maximum: 9999
+      example: 2025
+
+    FromDate:
+      name: from
+      in: query
+      required: true
+      description: Inclusive first business date of the report (BANK_TIMEZONE).
+      schema:
+        type: string
+        format: date
+      example: "2026-12-01"
+
+    ToDate:
+      name: to
+      in: query
+      required: true
+      description: >-
+        Exclusive end business date; after from, at most 366 days later, and no
+        later than today's business date.
+      schema:
+        type: string
+        format: date
+      example: "2026-12-15"
+
+    Disposition:
+      name: disposition
+      in: query
+      required: false
+      description: inline for in-browser preview, attachment for download.
+      schema:
+        type: string
+        enum: [inline, attachment]
+        default: attachment
 
   schemas:
     CreateAccountRequest:
@@ -1325,6 +2160,593 @@ components:
       description: Positive JSON decimal amount with at most two fractional digits.
       example: 25
 
+    StatementPeriod:
+      type: string
+      pattern: "^[0-9]{4}(-(0[1-9]|1[0-2])|-Q[1-4])?$"
+      description: >-
+        Statement period in BANK_TIMEZONE. YYYY-MM for MONTHLY, YYYY-Qn for
+        QUARTERLY (Q1 = Jan–Mar ... Q4 = Oct–Dec), YYYY for ANNUAL. The format
+        determines the period type.
+      example: "2026-11"
+
+    StatementMonth:
+      type: string
+      pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+      description: Calendar month YYYY-MM in BANK_TIMEZONE.
+      example: "2026-11"
+
+    PeriodType:
+      type: string
+      enum: [MONTHLY, QUARTERLY, ANNUAL]
+      description: >-
+        ST-01. Quarterly and annual statements are materialised from the
+        stored monthly snapshots and pass the same reconciliation checks
+        (ADR-010 D1a).
+
+    MaskedAccount:
+      type: string
+      pattern: "^••••[0-9a-f]{4}$"
+      description: Last four characters of the account UUID's final group (ADR-009).
+      example: "••••d17a"
+
+    ReconciliationFigures:
+      type: object
+      description: >-
+        ST-05. Computed in long cents; credits, debits and the breakdown are
+        positive magnitudes. Invariants: openingBalance + totalCredits -
+        totalDebits = closingBalance; totalCredits = deposits + interest +
+        creditAdjustments; totalDebits = withdrawals + fees + debitAdjustments.
+      required:
+        - openingBalance
+        - totalCredits
+        - totalDebits
+        - closingBalance
+        - creditCount
+        - debitCount
+        - deposits
+        - withdrawals
+        - interest
+        - fees
+        - creditAdjustments
+        - debitAdjustments
+      properties:
+        openingBalance:
+          $ref: "#/components/schemas/Money"
+        totalCredits:
+          $ref: "#/components/schemas/Money"
+        totalDebits:
+          $ref: "#/components/schemas/Money"
+        closingBalance:
+          $ref: "#/components/schemas/Money"
+        creditCount:
+          type: integer
+          minimum: 0
+        debitCount:
+          type: integer
+          minimum: 0
+        deposits:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: DEPOSIT + TRANSFER_IN lines.
+        withdrawals:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: WITHDRAWAL + TRANSFER_OUT + CARD_PAYMENT lines.
+        interest:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: INTEREST lines.
+        fees:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: FEE lines.
+        creditAdjustments:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: REVERSAL lines with direction CREDIT.
+        debitAdjustments:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: REVERSAL lines with direction DEBIT.
+
+    StatementLine:
+      type: object
+      description: A POSTED ledger row as of period end, ordered by posting sequence.
+      required:
+        - lineNumber
+        - transactionId
+        - reference
+        - postingDate
+        - transactionDate
+        - postedAt
+        - type
+        - direction
+        - amount
+        - signedAmount
+        - description
+        - balanceAfter
+        - reversed
+      properties:
+        lineNumber:
+          type: integer
+          minimum: 1
+        transactionId:
+          type: string
+          format: uuid
+        reference:
+          type: string
+          pattern: "^BX-[0-9A-HJKMNP-TV-Z]{10}$"
+        postingDate:
+          type: string
+          format: date
+          description: postedAt as a business date in the statement timezone.
+        transactionDate:
+          type: string
+          format: date-time
+          description: The transaction's createdAt.
+        postedAt:
+          type: string
+          format: date-time
+        type:
+          $ref: "#/components/schemas/TransactionType"
+        direction:
+          type: string
+          enum: [CREDIT, DEBIT]
+        amount:
+          $ref: "#/components/schemas/PositiveMoney"
+        signedAmount:
+          $ref: "#/components/schemas/SignedMoney"
+        description:
+          type: string
+          description: Merchant name, else note, else the type label.
+        balanceAfter:
+          $ref: "#/components/schemas/Money"
+        reversed:
+          type: boolean
+          description: True only if the reversal was posted before periodEndAt.
+        reversesTransactionId:
+          type: string
+          format: uuid
+
+    StatementSummary:
+      type: object
+      required:
+        - id
+        - accountId
+        - accountName
+        - accountMasked
+        - periodType
+        - period
+        - periodStart
+        - periodEnd
+        - periodStartAt
+        - periodEndAt
+        - timezone
+        - revision
+        - currency
+        - issuedAt
+        - verificationCode
+        - contentSha256
+        - lineCount
+        - figures
+      properties:
+        id:
+          type: string
+          format: uuid
+        accountId:
+          type: string
+          format: uuid
+        accountName:
+          type: string
+          description: Account nickname as issued.
+        accountMasked:
+          $ref: "#/components/schemas/MaskedAccount"
+        periodType:
+          $ref: "#/components/schemas/PeriodType"
+        period:
+          $ref: "#/components/schemas/StatementPeriod"
+        periodStart:
+          type: string
+          format: date
+          description: Inclusive first business date.
+        periodEnd:
+          type: string
+          format: date
+          description: Exclusive end business date.
+        periodStartAt:
+          type: string
+          format: date-time
+        periodEndAt:
+          type: string
+          format: date-time
+        timezone:
+          type: string
+          description: IANA zone the period was computed in.
+          example: America/New_York
+        revision:
+          type: integer
+          enum: [1]
+          description: Always 1 in the demo; reserved for corrections.
+        currency:
+          type: string
+          enum: [USD]
+        issuedAt:
+          type: string
+          format: date-time
+        verificationCode:
+          type: string
+          pattern: "^SV-[0-9A-HJKMNP-TV-Z]{16}$"
+        contentSha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: SHA-256 of the RFC 8785 canonical JSON snapshot.
+        lineCount:
+          type: integer
+          minimum: 0
+        figures:
+          $ref: "#/components/schemas/ReconciliationFigures"
+
+    Statement:
+      allOf:
+        - $ref: "#/components/schemas/StatementSummary"
+        - type: object
+          required:
+            - customerName
+            - lines
+          properties:
+            customerName:
+              type: string
+              description: Customer name as issued.
+            lines:
+              type: array
+              items:
+                $ref: "#/components/schemas/StatementLine"
+
+    StatementList:
+      type: object
+      required:
+        - timezone
+        - retentionStartMonth
+        - items
+      properties:
+        timezone:
+          type: string
+        retentionStartMonth:
+          $ref: "#/components/schemas/StatementMonth"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementSummary"
+
+    ConsolidatedStatement:
+      type: object
+      required:
+        - periodType
+        - period
+        - timezone
+        - currency
+        - accounts
+        - totals
+      properties:
+        periodType:
+          $ref: "#/components/schemas/PeriodType"
+        period:
+          $ref: "#/components/schemas/StatementPeriod"
+        timezone:
+          type: string
+        currency:
+          type: string
+          enum: [USD]
+        accounts:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/StatementSummary"
+        totals:
+          allOf:
+            - $ref: "#/components/schemas/ReconciliationFigures"
+          description: Sums of the account figures; include transfers between the customer's own accounts.
+
+    AccountActivity:
+      type: object
+      required:
+        - accountId
+        - accountName
+        - accountMasked
+        - figures
+        - lines
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        accountName:
+          type: string
+        accountMasked:
+          $ref: "#/components/schemas/MaskedAccount"
+        figures:
+          $ref: "#/components/schemas/ReconciliationFigures"
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementLine"
+
+    ActivityReport:
+      type: object
+      description: Not an official statement; no verification code or hash.
+      required:
+        - official
+        - from
+        - to
+        - timezone
+        - currency
+        - generatedAt
+        - accounts
+        - totals
+      properties:
+        official:
+          type: boolean
+          const: false
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        timezone:
+          type: string
+        currency:
+          type: string
+          enum: [USD]
+        generatedAt:
+          type: string
+          format: date-time
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountActivity"
+        totals:
+          $ref: "#/components/schemas/ReconciliationFigures"
+
+    AnnualAccountSummary:
+      type: object
+      description: >-
+        Figures include the ST-05 breakdown (interest, fees, ...) and equal the
+        account's ANNUAL statement figures.
+      required:
+        - accountId
+        - accountName
+        - accountMasked
+        - figures
+        - months
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        accountName:
+          type: string
+        accountMasked:
+          $ref: "#/components/schemas/MaskedAccount"
+        figures:
+          $ref: "#/components/schemas/ReconciliationFigures"
+        months:
+          type: array
+          items:
+            type: object
+            required: [period, statementId, figures]
+            properties:
+              period:
+                $ref: "#/components/schemas/StatementMonth"
+              statementId:
+                type: string
+                format: uuid
+              figures:
+                $ref: "#/components/schemas/ReconciliationFigures"
+
+    AnnualSummary:
+      type: object
+      description: >-
+        ST-10. Non-official overview composed from the year's issued monthly
+        statements; distinct from the official ANNUAL statement (ST-01). Not a
+        tax document.
+      required:
+        - year
+        - timezone
+        - currency
+        - accounts
+        - totals
+      properties:
+        year:
+          type: integer
+        timezone:
+          type: string
+        currency:
+          type: string
+          enum: [USD]
+        accounts:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/AnnualAccountSummary"
+        totals:
+          $ref: "#/components/schemas/ReconciliationFigures"
+
+    DeliveryMethod:
+      type: string
+      enum: [ELECTRONIC, PAPER]
+
+    DeliveryPreferenceChange:
+      type: object
+      required:
+        - delivery
+        - changedAt
+      properties:
+        delivery:
+          $ref: "#/components/schemas/DeliveryMethod"
+        changedAt:
+          type: string
+          format: date-time
+        consentedAt:
+          type: string
+          format: date-time
+          description: Present for ELECTRONIC.
+        disclosureVersion:
+          type: string
+          description: Present for ELECTRONIC.
+
+    StatementPreferences:
+      type: object
+      required:
+        - delivery
+        - currentDisclosure
+        - history
+      properties:
+        delivery:
+          $ref: "#/components/schemas/DeliveryMethod"
+        consentedAt:
+          type: string
+          format: date-time
+          description: Present when delivery is ELECTRONIC.
+        disclosureVersion:
+          type: string
+          description: Disclosure consented to; present when delivery is ELECTRONIC.
+        effectiveFrom:
+          type: string
+          format: date-time
+          description: Absent for the default PAPER preference.
+        currentDisclosure:
+          type: object
+          required: [version, text]
+          properties:
+            version:
+              type: string
+            text:
+              type: string
+        history:
+          type: array
+          description: Append-only change history, newest first.
+          items:
+            $ref: "#/components/schemas/DeliveryPreferenceChange"
+
+    UpdateStatementPreferencesRequest:
+      type: object
+      required:
+        - delivery
+      properties:
+        delivery:
+          $ref: "#/components/schemas/DeliveryMethod"
+        consent:
+          type: boolean
+          description: Must be true when delivery is ELECTRONIC.
+        disclosureVersion:
+          type: string
+          description: Must equal the current disclosure version when delivery is ELECTRONIC.
+
+    Notification:
+      type: object
+      required:
+        - id
+        - type
+        - message
+        - statementId
+        - accountId
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [STATEMENT_AVAILABLE]
+        message:
+          type: string
+          description: Never contains amounts or balances.
+        statementId:
+          type: string
+          format: uuid
+        accountId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        readAt:
+          type: string
+          format: date-time
+
+    NotificationList:
+      type: object
+      required:
+        - unreadCount
+        - items
+      properties:
+        unreadCount:
+          type: integer
+          minimum: 0
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/Notification"
+
+    StatementVerification:
+      type: object
+      description: >-
+        Public. Only document-level facts printed on the PDF; no customer or
+        account IDs, names, email, nickname or lines.
+      required:
+        - status
+        - verificationCode
+        - periodType
+        - period
+        - periodStart
+        - periodEnd
+        - timezone
+        - revision
+        - issuedAt
+        - accountMasked
+        - currency
+        - lineCount
+        - contentSha256
+        - figures
+      properties:
+        status:
+          type: string
+          enum: [VALID]
+        verificationCode:
+          type: string
+          pattern: "^SV-[0-9A-HJKMNP-TV-Z]{16}$"
+        periodType:
+          $ref: "#/components/schemas/PeriodType"
+        period:
+          $ref: "#/components/schemas/StatementPeriod"
+        periodStart:
+          type: string
+          format: date
+        periodEnd:
+          type: string
+          format: date
+        timezone:
+          type: string
+        revision:
+          type: integer
+          enum: [1]
+        issuedAt:
+          type: string
+          format: date-time
+        accountMasked:
+          $ref: "#/components/schemas/MaskedAccount"
+        currency:
+          type: string
+          enum: [USD]
+        lineCount:
+          type: integer
+          minimum: 0
+        contentSha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        figures:
+          $ref: "#/components/schemas/ReconciliationFigures"
+
     ApiError:
       type: object
       required:
@@ -1347,6 +2769,9 @@ components:
             - DISPUTE_ALREADY_OPEN
             - DISPUTE_NOT_ALLOWED
             - EXPORT_TOO_LARGE
+            - STATEMENT_NOT_FOUND
+            - STATEMENT_OUTSIDE_RETENTION
+            - NOTIFICATION_NOT_FOUND
             - INTERNAL_ERROR
             - NOT_FOUND
             - HTTP_ERROR
@@ -1360,7 +2785,10 @@ components:
       description: >-
         Bad or missing field, non-positive amount, more than two decimal places,
         malformed UUID, unknown enum value, malformed instant, from not before to,
-        min_amount greater than max_amount, or missing/unknown export format.
+        min_amount greater than max_amount, missing/unknown export format, bad or
+        not-yet-closed statement period or year, invalid report date range,
+        unknown disposition, malformed verification code, or missing e-delivery
+        consent or disclosure version.
       content:
         application/json:
           schema:
@@ -1476,6 +2904,104 @@ components:
           example:
             error: 12500 transactions match; exports are limited to 10000. Narrow the filters and try again.
             code: EXPORT_TOO_LARGE
+    StatementNotFound:
+      description: No issued statement matches this verification code.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+          example:
+            error: Statement not found.
+            code: STATEMENT_NOT_FOUND
+    CustomerOrStatementNotFound:
+      description: >-
+        The customer does not exist, or the statement does not exist, is not owned
+        by the customer, or has not been issued yet for a closed period.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+          examples:
+            customer:
+              value:
+                error: Customer not found.
+                code: CUSTOMER_NOT_FOUND
+            statement:
+              value:
+                error: Statement not found or not available yet.
+                code: STATEMENT_NOT_FOUND
+    CustomerAccountOrStatementNotFound:
+      description: >-
+        The customer does not exist, an account_id filter names an account it does
+        not own, or an expected statement for the year is missing.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+          examples:
+            customer:
+              value:
+                error: Customer not found.
+                code: CUSTOMER_NOT_FOUND
+            account:
+              value:
+                error: Account not found.
+                code: ACCOUNT_NOT_FOUND
+            statement:
+              value:
+                error: Statement not found or not available yet.
+                code: STATEMENT_NOT_FOUND
+    CustomerOrNotificationNotFound:
+      description: The customer does not exist, or the notification does not exist or is not owned by the customer.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+          examples:
+            customer:
+              value:
+                error: Customer not found.
+                code: CUSTOMER_NOT_FOUND
+            notification:
+              value:
+                error: Notification not found.
+                code: NOTIFICATION_NOT_FOUND
+    StatementOutsideRetention:
+      description: >-
+        The statement, period, report range or year is before the retention
+        window (STATEMENT_RETENTION_MONTHS). Ownership is checked first.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+          example:
+            error: This statement is outside the online retention period. Contact the bank for older records.
+            code: STATEMENT_OUTSIDE_RETENTION
+    PdfDocument:
+      description: PDF rendered under the ADR-009 limits.
+      headers:
+        Content-Disposition:
+          description: inline or attachment (per disposition) with a filename that contains no names or IDs.
+          schema:
+            type: string
+          example: attachment; filename="statement-2026-11.pdf"
+        Cache-Control:
+          schema:
+            type: string
+          example: no-store
+        X-Content-Type-Options:
+          schema:
+            type: string
+          example: nosniff
+        Content-Security-Policy:
+          schema:
+            type: string
+          example: sandbox
+      content:
+        application/pdf:
+          schema:
+            type: string
+            format: binary
     InternalError:
       description: An unhandled server error. The response body does not contain a stack trace.
       content:
