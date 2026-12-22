@@ -1,6 +1,6 @@
 # Component and page specifications
 
-This document implements the page/component scope in [SPEC §7](../../specs/SPEC.md#7-frontend). Desktop is 1024px and wider; mobile is 375px. Between those widths, retain the mobile single-column order until there is room for two usable form columns. Built static assets are served by Dropwizard; client-side page routes must work on direct navigation and refresh ([ADR-004](../adr/004-spa-serving.md)).
+This document implements the page/component scope in [SPEC §7](../../specs/SPEC.md#7-frontend). Transaction pages (customer overview, explorer, export, detail drawer, disputes) are specified in [transactions.md](transactions.md) and [transaction-details-and-disputes.md](transaction-details-and-disputes.md). Desktop is 1024px and wider; mobile is 375px. Between those widths, retain the mobile single-column order until there is room for two usable form columns. Built static assets are served by Dropwizard; client-side page routes must work on direct navigation and refresh ([ADR-004](../adr/004-spa-serving.md)).
 
 ## Shared interaction and accessibility
 
