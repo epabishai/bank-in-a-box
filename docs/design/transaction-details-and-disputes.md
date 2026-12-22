@@ -105,7 +105,7 @@ At mobile widths, `<dl>` rows stack (label above value). The back arrow is the C
 
 ### 3.1 Eligibility messaging
 
-The client shows "Report a problem" only when every §11.4 rule visibly holds: stored POSTED and not reversed; `direction = DEBIT`; type CARD_PAYMENT, WITHDRAWAL or FEE; `postedAt` within 60 days (default `DISPUTE_WINDOW_DAYS`); and no open dispute. Otherwise it shows the reason. The server remains authoritative: a 422 at submit shows the server message (§3.4).
+The client shows "Report a problem" only when every client-observable §11.4 rule holds: stored POSTED and not reversed; `direction = DEBIT`; type CARD_PAYMENT, WITHDRAWAL or FEE; and no open dispute. The client does **not** apply the age limit, because `DISPUTE_WINDOW_DAYS` is server configuration and a fixed client value would hide valid disputes when the server window is longer. The server remains authoritative: a 422 `DISPUTE_NOT_ALLOWED` at submit (for example, outside the window) shows the server message (§3.4). Once a server-provided `disputeEligibility` exists (#150), the client uses it instead of these rules.
 
 | Condition | Copy |
 |---|---|
@@ -243,7 +243,8 @@ DESKTOP                                                           MOBILE
 +-------------------------------------------------------------+   +-----------------------------+
 ```
 
-- Columns: Reference (mono; the link to the dispute detail is the row's single tab stop), Transaction (merchant · signed amount, reference line 2; link opens the drawer on the explorer), Reason, Status (text label), Opened (`createdAt`), Updated (`updatedAt`, or Resolved `resolvedAt`). Reason is hidden on mobile.
+- Tab order per row: the Reference link (dispute detail), then the Transaction link (opens the drawer). Both are separate tab stops; the row itself is not focusable.
+- Columns: Reference (mono; link to the dispute detail), Transaction (merchant · signed amount, reference line 2; link opens the drawer on the explorer), Reason, Status (text label), Opened (`createdAt`), Updated (`updatedAt`, or Resolved `resolvedAt`). Reason is hidden on mobile.
 - The table caption is "Your disputes, newest first".
 - If the list items carry only `transactionId` (spec note 4), the Transaction column renders a "View transaction" link (opens the drawer) until a summary exists. No per-row detail fetches in the first iteration.
 

@@ -184,7 +184,7 @@ The filter panel is a 288px left column, sticky below the header and independent
 +--------------------------------+
 ```
 
-On mobile, rows are a list grouped by date (`<h3>` day headings). Each row is a single button that opens the drawer. The running balance appears as a third line ("Balance after $x") only for Posted/Reversed rows. Pending rows show no running-balance line at all.
+On mobile, rows are a list grouped by date (`<h3>` day headings). Each row is a non-interactive `<li>` container. Inside it, a full-width button (merchant/description, amount, status) opens the drawer, and for Reversed/Reversal rows the reversal reference link (§4.7) is a **sibling** of that button, not nested inside it. Tab order: drawer button, then the reversal link when present. The running balance appears as a third line ("Balance after $x") only for Posted/Reversed rows. Pending rows show no running-balance line at all.
 
 ### 4.3 Search
 
@@ -265,7 +265,7 @@ The reference links inside line 2 open the drawer for the linked transaction. Th
 | Selected | The row whose drawer is open | `row-hover-bg` + `row-selected-bar`; `aria-current="true"` on the Description button. |
 | Loading (first) | No data yet | 8 skeleton rows at final row height (64px desktop, 88px mobile), static `skeleton` fill, no shimmer. The results region has `aria-busy="true"`; a polite status says "Loading transactions" once. The filter panel and search are usable immediately. |
 | Pending (refetch after filter/sort/page change, or the 30s poll) | Request in flight with rows already shown | Keep the previous rows visible with a static "Updating…" (muted) beside the count. `aria-busy="true"`. Do not blank the table. Disable pagination buttons while in flight to prevent double requests. Poll refetches are silent unless results change (§4.10). |
-| Empty | No filters/`q`, `total = 0` | Illustration-free panel: **"No transactions yet"**, subtext "Deposits, withdrawals and card payments will appear here.", and the link "Go to an account to make a deposit" (first account's dashboard). Export is unavailable (§5.3). |
+| Empty | No filters/`q`, `total = 0` | Illustration-free panel: **"No transactions yet"**, subtext "Deposits, withdrawals and card payments will appear here.", and the link "Go to an account to make a deposit" (first account's dashboard). If the customer has no accounts (§3.3), the subtext becomes "Open an account to start seeing transactions here." and the link becomes the primary "Open account" button, which opens the same account-opening flow as the overview (§3.3). Export is unavailable (§5.3). |
 | No results | Any filter or `q` active, `total = 0` | **"No transactions match these filters"**, followed by the summary "Search 'grocer' · Status Pending · Everyday" and the buttons "Clear all filters" and "Edit filters" (desktop: focuses the first panel group; mobile: opens the sheet). The chips stay visible. |
 | Page out of range | `page` beyond the last page (API returns `items: []` with `total > 0`) | Auto-navigate to the last page, then announce "Showing last page". |
 | Error: validation 400 | Bad URL/filter values reaching the server | Show the server `error` text inline at the top of the results: "These filters couldn't be applied: {error}". Keep the chips so the user can remove the bad one. |
@@ -325,7 +325,7 @@ Mobile: the same menu, rendered as a bottom sheet dialog with the heading "Expor
 | Hover | Border becomes `accent`, label underlines. |
 | Focus | 2px `accent` ring. Menu items: focused item gets `row-hover-bg` + `row-selected-bar`. |
 | Pending | The menu closes. The button label becomes "Preparing CSV…" (static text, no spinner), with `aria-busy="true"` and `aria-disabled="true"` to stop duplicates. A polite status says "Preparing CSV export". PDF can take longer: after 5s, the hint "PDF exports can take a little longer." appears under the header (no timeline promised). |
-| Success | The browser downloads `transactions-{timestamp}.{ext}` (server filename). Polite status: "Export ready: transactions-20261221T224200Z.csv". The button returns to "Export". |
+| Success | The browser downloads `transactions-{timestamp}.{ext}` (server filename). Polite status by format: CSV/XLSX (streamed, completion can't be confirmed) "Export started: transactions-20261221T224200Z.csv"; PDF (buffered, complete on response) "Export ready: transactions-20261221T224200Z.pdf". The button returns to "Export". |
 | Error `EXPORT_TOO_LARGE` (422) | Alert under the results header, with a `danger` "Too many to export" label and the server `error` text (which states the cap and count without financial values). It includes the button "Edit filters" (focuses the panel / opens the sheet). The filters are preserved. Focus moves to the alert heading. |
 | Error 400 / 404 | Same placement. The 400 shows the server message. The 404 `ACCOUNT_NOT_FOUND` follows §4.8. |
 | Error network / 500 | "The export couldn't be created. Try again." with a Retry button that re-runs the same format and filters. For streamed CSV/XLSX, a mid-stream failure appears only as a truncated download, which the browser shows. The UI cannot detect it, so it shows no success claim beyond "Export started" for CSV/XLSX. **Spec note:** see §10 item 6. |
@@ -433,7 +433,7 @@ These are recorded here and repeated in the PR. They do not block this design.
 
 1. **Statuses.** The brief lists PENDING/POSTED/DECLINED/REVERSED. SPEC §11.1 and ADR-007 also define **CANCELED**. This design covers all five.
 2. **Merchant logo and location** have no field in §11.1. The design uses a decorative monogram and shows location as "Not available" (details doc §2). Proposed issue: add optional `merchantLogoUrl` and `merchantLocation` to TX-09 enrichment.
-3. **Dispute eligibility** cannot be computed reliably on the client: `DISPUTE_WINDOW_DAYS` is server config. Proposed issue: add `disputeEligibility { eligible: boolean, reason?: string }` to `TransactionDetail`. Until then, the client shows "Report a problem" from the visible rules with the 60-day default and relies on the 422 message (details doc §3).
+3. **Dispute eligibility** cannot be computed reliably on the client: `DISPUTE_WINDOW_DAYS` is server config. Proposed issue: add `disputeEligibility { eligible: boolean, reason?: string }` to `TransactionDetail`. Until then, the client shows "Report a problem" from the client-observable rules only (no age check) and relies on the 422 message for the window (details doc §3.1). Tracked in #150.
 4. **Disputes list** returns `transactionId` only. Showing merchant/amount would need one detail fetch per row. Proposed: embed a transaction summary `{reference, merchantName, signedAmount, createdAt}` in `DisputeList` items.
 5. **Routes not in §7:** a `tx` query parameter for the drawer and the `/disputes/:disputeId` page. Both are proposed additions to §7.
 6. **Streamed export failures** cannot be distinguished from success in the browser (ADR-009 accepts this). The UI therefore says "Export started" for CSV/XLSX. No spec change needed; noted for QA.
