@@ -35,6 +35,32 @@ jobs:
           persist-credentials: false
       - run: echo "✅ Checkout repository status is ${{ job.status }}."
 
+      - name: Verify CFS feed token
+        env:
+          CFS_FEED_TOKEN: ${{ secrets.CFS_FEED_TOKEN }}
+          WAH: ${{ secrets.WAH }}
+          CFS_PROBE_URL: https://pkgs.dev.azure.com/github-cfs/GitHubCFS/_packaging/github-cfs-oss/npm/registry/react
+        run: |
+          set -euo pipefail
+          rotate="Rotate it with: az account get-access-token --resource $WAH --query accessToken -o tsv | gh secret set CFS_FEED_TOKEN --repo $GITHUB_REPOSITORY"
+          if [ -z "$CFS_FEED_TOKEN" ]; then
+            echo "::error title=CFS_FEED_TOKEN missing::The CFS_FEED_TOKEN secret is empty or unset. $rotate"
+            exit 1
+          fi
+          # Same Bearer header npm sends for _authToken; the config is piped so the token never reaches argv.
+          status=$(printf 'header = "Authorization: Bearer %s"\n' "$CFS_FEED_TOKEN" \
+            | curl -sS -o /dev/null -w '%{http_code}' --max-time 30 --retry 2 --config - "$CFS_PROBE_URL") || status=000
+          case "$status" in
+            200) echo "CFS feed accepted the token." ;;
+            401|403)
+              echo "::error title=CFS_FEED_TOKEN rejected::The CFS feed returned HTTP $status; the token is expired, revoked or lacks feed access. $rotate"
+              exit 1 ;;
+            *)
+              echo "::error title=CFS feed unreachable::Probing the CFS feed returned HTTP $status."
+              exit 1 ;;
+          esac
+      - run: echo "✅ Verify CFS feed token status is ${{ job.status }}."
+
       - name: Set image name
         id: image
         run: echo "name=${REGISTRY}/${IMAGE_NAME,,}" >> "$GITHUB_OUTPUT"
