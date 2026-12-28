@@ -10,7 +10,7 @@ RUN --mount=type=secret,id=cfs_feed_token,required=true \
     registry=https://pkgs.dev.azure.com/github-cfs/GitHubCFS/_packaging/github-cfs-oss/npm/registry/; \
     auth_path=//pkgs.dev.azure.com/github-cfs/GitHubCFS/_packaging/github-cfs-oss/npm; \
     printf 'registry=%s\nreplace-registry-host=npmjs\n%s/registry/:_authToken=%s\n%s/:_authToken=%s\n' \
-      "$registry" "$auth_path" "$token" "$auth_path" "$token" > /run/cfs-auth/npmrc; \
+      "$registry" "$auth_path" "$GITHUB_TOKEN" "$auth_path" "$GITHUB_TOKEN" > /run/cfs-auth/npmrc; \
     unset token; \
     : > /run/cfs-auth/global-npmrc; \
     export NPM_CONFIG_USERCONFIG=/run/cfs-auth/npmrc \
