@@ -38,10 +38,11 @@ jobs:
       - name: Verify CFS feed token
         env:
           CFS_FEED_TOKEN: ${{ secrets.CFS_FEED_TOKEN }}
+          WAH: ${{ secrets.WAH }}
           CFS_PROBE_URL: https://pkgs.dev.azure.com/github-cfs/GitHubCFS/_packaging/github-cfs-oss/npm/registry/react
         run: |
           set -euo pipefail
-          rotate="Rotate it with: az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798 --query accessToken -o tsv | gh secret set CFS_FEED_TOKEN --repo $GITHUB_REPOSITORY"
+          rotate="Rotate it with: az account get-access-token --resource $WAH --query accessToken -o tsv | gh secret set CFS_FEED_TOKEN --repo $GITHUB_REPOSITORY"
           if [ -z "$CFS_FEED_TOKEN" ]; then
             echo "::error title=CFS_FEED_TOKEN missing::The CFS_FEED_TOKEN secret is empty or unset. $rotate"
             exit 1
