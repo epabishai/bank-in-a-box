@@ -96,7 +96,7 @@ jobs:
           context: .
           file: ./Dockerfile
           platforms: linux/amd64
-          outputs: type=oci,dest=${{ runner.temp }}/image.tar,oci-artifact=false
+          outputs: type=oci,dest=${{ runner.temp }}/image.tar,oci-artifact=false,compression=gzip,force-compression=true
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
