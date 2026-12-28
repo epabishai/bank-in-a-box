@@ -5,6 +5,11 @@ on:
 
 permissions: {}
 
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+  SHA: ${{ github.event.pull_request.head.sha || github.event.after || github.sha }}
+
 concurrency:
   group: image-${{ github.ref }}
   cancel-in-progress: false
@@ -32,7 +37,7 @@ jobs:
 
       - name: Set image name
         id: image
-        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+        run: echo "name=${REGISTRY}/${IMAGE_NAME,,}" >> "$GITHUB_OUTPUT"
       - run: echo "✅ Set image name status is ${{ job.status }}."
 
       - name: Extract Docker metadata
@@ -41,7 +46,7 @@ jobs:
         with:
           images: ${{ steps.image.outputs.name }}
           labels: |
-            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.revision=${{ env.SHA }}
           tags: |
             type=edge,branch=${{ github.event.repository.default_branch }}
             type=ref,event=branch
@@ -131,7 +136,7 @@ jobs:
       - name: Log in to GHCR
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
-          registry: ghcr.io
+          registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - run: echo "✅ Log in to GHCR status is ${{ job.status }}."
