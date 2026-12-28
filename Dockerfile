@@ -30,14 +30,17 @@ RUN mvn -B dependency:go-offline
 COPY src ./src
 COPY --from=frontend /app/frontend/dist ./frontend/dist
 RUN mvn -B -DskipTests package
+COPY docker/HealthCheck.java ./healthcheck/
+RUN javac --release 21 -d ./healthcheck ./healthcheck/HealthCheck.java
 
-FROM eclipse-temurin:21-jre-alpine AS runtime
+# Docker Hardened Image: no shell or package manager, runs as nonroot (65532).
+FROM dhi.io/eclipse-temurin:21-alpine3.23 AS runtime
 WORKDIR /app
-RUN addgroup -S app && adduser -S -G app app
-COPY --from=build --chown=app:app /app/target/bank-in-a-box-1.0-SNAPSHOT.jar /app/app.jar
-COPY --from=build --chown=app:app /app/src/main/resources/config.yml /app/config.yml
-USER app
+COPY --from=build --chown=65532:65532 /app/target/bank-in-a-box-1.0-SNAPSHOT.jar /app/app.jar
+COPY --from=build --chown=65532:65532 /app/src/main/resources/config.yml /app/config.yml
+COPY --from=build --chown=65532:65532 /app/healthcheck/HealthCheck.class /app/healthcheck/
+USER 65532:65532
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=3 \
-    CMD wget -q -O /dev/null http://127.0.0.1:8080/api/health || exit 1
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+    CMD ["java", "-cp", "/app/healthcheck", "HealthCheck", "http://127.0.0.1:8080/api/health"]
 CMD ["java", "-jar", "/app/app.jar", "server", "/app/config.yml"]

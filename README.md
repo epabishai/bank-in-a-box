@@ -26,7 +26,10 @@ BUILDX_BAKE_ENTITLEMENTS_FS=0 gh cfs -- docker compose up --build
 ```
 
 The wrapper requires the `gh cfs` extension, Azure CLI 2.54 or later, and an
-account authorized for the CFS feed. The app uses development database
+account authorized for the CFS feed. The runtime stage uses the Docker Hardened
+Image `dhi.io/eclipse-temurin:21-alpine3.23`, so run `docker login dhi.io` with
+your Docker Hub credentials once before building. CI signs in with the
+`DOCKER_USERNAME` and `DOCKER_HUB_TOKEN` secrets. The app uses development database
 credentials by default; override `DB_USER` and `DB_PASSWORD` for other
 environments. `docker compose down` stops the services but preserves the
 database volume; `docker compose down -v` also deletes its data.
