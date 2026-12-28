@@ -17,20 +17,21 @@ issues. For the live walkthrough, see the [demo script](DEMO-SCRIPT.md).
 ## Quick start with Docker Compose
 
 Docker Compose starts the app at <http://localhost:8080> and PostgreSQL in a
-named volume. Run `docker compose up --build` in an environment where the Docker
-build secret `cfs_feed_token` is available. In this repository's package-
-firewalled environment, use the CFS wrapper to provide that secret:
+named volume. Run `docker login dhi.io` with your Docker ID and password or
+access token before building, so Docker can pull the Hardened base images.
+Run `docker compose up --build` in an environment where the Docker build secret
+`cfs_feed_token` is available. In this repository's package-firewalled
+environment, use the CFS wrapper to provide that secret:
 
 ```bash
 BUILDX_BAKE_ENTITLEMENTS_FS=0 gh cfs -- docker compose up --build
 ```
 
 The wrapper requires the `gh cfs` extension, Azure CLI 2.54 or later, and an
-account authorized for the CFS feed. The build pulls Docker Hardened Images
-from `dhi.io`; the final image runs as the base image's non-root user and checks
-`/api/health` directly with Java because the runtime has no shell.
-The app uses development database
-credentials by default; override `DB_USER` and `DB_PASSWORD` for other
+account authorized for the CFS feed. The final image runs as the base image's
+non-root user and checks `/api/health` directly with Java because the runtime
+has no shell. The app uses development database credentials by default;
+override `DB_USER` and `DB_PASSWORD` for other
 environments. `docker compose down` stops the services but preserves the
 database volume; `docker compose down -v` also deletes its data.
 
