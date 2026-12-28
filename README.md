@@ -26,7 +26,10 @@ BUILDX_BAKE_ENTITLEMENTS_FS=0 gh cfs -- docker compose up --build
 ```
 
 The wrapper requires the `gh cfs` extension, Azure CLI 2.54 or later, and an
-account authorized for the CFS feed. The app uses development database
+account authorized for the CFS feed. The build pulls Docker Hardened Images
+from `dhi.io`; the final image runs as the base image's non-root user and checks
+`/api/health` directly with Java because the runtime has no shell.
+The app uses development database
 credentials by default; override `DB_USER` and `DB_PASSWORD` for other
 environments. `docker compose down` stops the services but preserves the
 database volume; `docker compose down -v` also deletes its data.
