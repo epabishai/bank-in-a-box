@@ -17,12 +17,16 @@ tools:
     toolsets: [issues, pull_requests]
 safe-outputs:
   add-labels:
+    target: "*"
     max: 6
   remove-labels:
+    target: "*"
     max: 6
   add-comment:
+    target: "*"
     max: 4
   assign-to-agent:
+    target: "*"
     name: copilot
     max: 2
     github-token: ${{ secrets.GH_AW_AGENT_TOKEN }}
@@ -49,3 +53,4 @@ You are the team lead for the Bank in a Box build. Your job is to keep at most *
 - Never assign more than 2 issues in one run.
 - Do not edit issue bodies or close issues yourself.
 - If the backlog is empty, say the build is complete.
+- Always pass the explicit issue or pull request number on every label, comment, and assignment safe output.
