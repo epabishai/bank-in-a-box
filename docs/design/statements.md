@@ -51,7 +51,7 @@ DESKTOP — detail
 | [Back to statements]  Monthly statement 2026-11       [Preview PDF] [Download] |
 | Everyday ••••d17a  | period dates and bank timezone | issued | revision       |
 | +----------------------------------+ +---------------------------------------+ |
-| | Reconciliation (HTML text)       | | PDF preview (optional embedded panel)  | |
+| | Reconciliation (HTML text)       | | PDF preview (embedded panel)           | |
 | | Opening ...  Deposits ...        | | [Open PDF in new tab] [Download PDF]  | |
 | | Interest ... Credit adjustments  | | If unavailable: use HTML or download | |
 | | Credits ... Withdrawals ...      | +---------------------------------------+ |
@@ -85,7 +85,7 @@ The HTML card is always present independently of the PDF. In reading order show 
 
 ### PDF and accessible alternative
 
-The optional embedded panel uses the inline PDF response and a descriptive frame title; it supplements, never replaces, the complete HTML detail and reconciliation card. Keep “Open PDF in new tab” and “Download PDF” outside the frame, keyboard reachable even if a browser plugin fails or embed support cannot be detected. If loading fails or embedding is unavailable, show “PDF preview unavailable in this browser. Read the statement above, open the PDF in a new tab, or download it.” Do not claim that a loaded frame proves the PDF is accessible. If the official PDF is inaccessible, direct the user to bank support; HTML provides the accessible preview. PDF requests use the documented inline or attachment dispositions and no-store handling; never invent public document URLs.
+The embedded panel uses the inline PDF response and a descriptive frame title; it supplements, never replaces, the complete HTML detail and reconciliation card. Keep “Open PDF in new tab” and “Download PDF” outside the frame, keyboard reachable even if a browser plugin fails or embed support cannot be detected. If loading fails or embedding is unavailable, show “PDF preview unavailable in this browser. Read the statement above, open the PDF in a new tab, or download it.” Do not claim that a loaded frame proves the PDF is accessible. If the official PDF is inaccessible, direct the user to bank support; HTML provides the accessible preview. PDF requests use the documented inline or attachment dispositions and no-store handling; never invent public document URLs.
 
 Show the full verification code and SHA-256 as selectable text, with “Anyone with this code can see this statement's totals.” Link to public verification only as an explicit user action; do not expose the code in notification text.
 
@@ -98,8 +98,8 @@ DESKTOP — delivery                      MOBILE — delivery
 +------------------------------------+  +-------------------------------+
 | Statement delivery                 |  | Statement delivery            |
 | Current: Paper (all accounts)      |  | Current: Paper (all accounts) |
-| (o) Paper  ( ) Electronic          |  | (o) Paper                     |
-| Current disclosure [server text]   |  | ( ) Electronic                |
+| ( ) Paper  (o) Electronic          |  | ( ) Paper                     |
+| Current disclosure [server text]   |  | (o) Electronic                |
 | [ ] I consent to electronic       |  | Current disclosure            |
 |     statement delivery             |  | [server text and version]     |
 | [Review change]                    |  | [ ] I consent ...             |
