@@ -359,6 +359,24 @@ paths:
   /api/customers/{customerId}/accounts:
     parameters:
       - $ref: "#/components/parameters/CustomerId"
+    get:
+      operationId: listCustomerAccounts
+      summary: List a customer's accounts
+      responses:
+        "200":
+          description: Customer accounts.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Account"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/CustomerNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
     post:
       operationId: openCustomerAccount
       summary: Open another account for a customer

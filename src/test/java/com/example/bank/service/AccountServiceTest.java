@@ -6,6 +6,7 @@ import com.example.bank.core.Money;
 import com.example.bank.core.Transaction;
 import com.example.bank.core.TransactionType;
 import com.example.bank.db.AccountDao;
+import com.example.bank.db.CustomerDao;
 import com.example.bank.db.TransactionDao;
 import com.example.bank.errors.AccountNotFoundException;
 import com.example.bank.errors.EmailAlreadyExistsException;
@@ -43,6 +44,7 @@ class AccountServiceTest {
     private final Jdbi jdbi = mock(Jdbi.class);
     private final Handle handle = mock(Handle.class);
     private final AccountDao accounts = mock(AccountDao.class);
+    private final CustomerDao customers = mock(CustomerDao.class);
     private final TransactionDao transactions = mock(TransactionDao.class);
     private AccountService service;
 
@@ -50,6 +52,7 @@ class AccountServiceTest {
     void setUp() throws Exception {
         service = new AccountService(jdbi);
         when(handle.attach(AccountDao.class)).thenReturn(accounts);
+        when(handle.attach(CustomerDao.class)).thenReturn(customers);
         when(handle.attach(TransactionDao.class)).thenReturn(transactions);
         doAnswer(invocation -> executeCallback(invocation, handle))
                 .when(jdbi).inTransaction(any(HandleCallback.class));
@@ -67,7 +70,8 @@ class AccountServiceTest {
 
         assertEquals(new Money(1_250), created.balance());
         verify(jdbi).inTransaction(any(HandleCallback.class));
-        verify(accounts).insert(any(UUID.class), eq("Ada"), eq("ada@example.com"), eq(1_250L));
+        verify(customers).insert(any(UUID.class), eq("Ada"), eq("ada@example.com"));
+        verify(accounts).insert(any(UUID.class), any(UUID.class), eq("Ada"), eq("ada@example.com"), eq(1_250L));
         verify(transactions).insert(any(UUID.class), eq(created.id()), eq(TransactionType.DEPOSIT),
                 eq(1_250L), isNull());
     }
@@ -95,8 +99,8 @@ class AccountServiceTest {
     @Test
     void createMapsOnlyTheCaseInsensitiveEmailUniqueConstraint() {
         PSQLException duplicate = new PSQLException(new ServerErrorMessage(
-                "SERROR\u0000C23505\u0000nidx_accounts_email_lower\u0000"));
-        when(accounts.insert(any(UUID.class), any(String.class), any(String.class), anyLong()))
+                "SERROR\u0000C23505\u0000nidx_customers_email_lower\u0000"));
+        when(customers.insert(any(UUID.class), any(String.class), any(String.class)))
                 .thenThrow(new IllegalStateException("insert failed", duplicate));
 
         assertThrows(EmailAlreadyExistsException.class, () -> service.create(
@@ -106,7 +110,7 @@ class AccountServiceTest {
     @Test
     void createPreservesUnrelatedDatabaseFailures() {
         IllegalStateException failure = new IllegalStateException("database unavailable");
-        when(accounts.insert(any(UUID.class), any(String.class), any(String.class), anyLong()))
+        when(customers.insert(any(UUID.class), any(String.class), any(String.class)))
                 .thenThrow(failure);
 
         assertSame(failure, assertThrows(IllegalStateException.class, () -> service.create(

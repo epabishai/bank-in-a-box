@@ -8,6 +8,7 @@ import io.dropwizard.core.setup.Environment;
 import io.dropwizard.core.server.AbstractServerFactory;
 import com.example.bank.errors.ErrorHandling;
 import com.example.bank.resources.AccountResource;
+import com.example.bank.resources.CustomerResource;
 import com.example.bank.web.SpaAssets;
 import com.example.bank.service.AccountService;
 import org.flywaydb.core.Flyway;
@@ -46,7 +47,9 @@ public class BankApplication extends Application<BankConfiguration> {
                 .migrate();
         Jdbi jdbi = new JdbiFactory().build(environment, configuration.getDatabase(), "database");
         jdbi.installPlugin(new SqlObjectPlugin());
-        environment.jersey().register(new AccountResource(new AccountService(jdbi)));
+        AccountService accountService = new AccountService(jdbi);
+        environment.jersey().register(new AccountResource(accountService));
+        environment.jersey().register(new CustomerResource(accountService));
     }
 
     protected void registerWeb(BankConfiguration configuration, Environment environment) {

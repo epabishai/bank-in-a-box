@@ -2,10 +2,10 @@ package com.example.bank.resources;
 
 import com.example.bank.api.AccountResponse;
 import com.example.bank.api.CreateAccountRequest;
+import com.example.bank.api.CreateAccountResponse;
 import com.example.bank.api.TransactionPageResponse;
 import com.example.bank.api.TransactionRequest;
 import com.example.bank.api.TransactionResponse;
-import com.example.bank.core.Account;
 import com.example.bank.service.AccountService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -35,13 +35,14 @@ public final class AccountResource {
 
     @POST
     public Response create(@Valid @NotNull CreateAccountRequest request) {
-        Account account;
+        AccountService.CreatedAccount created;
         try {
-            account = accountService.create(request);
+            created = accountService.createWithOwner(request);
         } catch (IllegalArgumentException | ArithmeticException exception) {
             throw new BadRequestException("Invalid initial_deposit", exception);
         }
-        return Response.status(Response.Status.CREATED).entity(AccountResponse.from(account)).build();
+        return Response.status(Response.Status.CREATED)
+                .entity(CreateAccountResponse.from(created.account(), created.customerId())).build();
     }
 
     @GET

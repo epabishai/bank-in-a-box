@@ -1,24 +1,33 @@
 package com.example.bank.service;
 
 import com.example.bank.api.CreateAccountRequest;
+import com.example.bank.api.CreateCustomerRequest;
+import com.example.bank.api.OpenAccountRequest;
+import com.example.bank.api.AccountResponse;
+import com.example.bank.api.CustomerResponse;
 import com.example.bank.api.TransactionPageResponse;
 import com.example.bank.core.Account;
+import com.example.bank.core.Customer;
 import com.example.bank.core.Money;
 import com.example.bank.core.Transaction;
 import com.example.bank.core.TransactionType;
 import com.example.bank.db.AccountDao;
+import com.example.bank.db.CustomerDao;
 import com.example.bank.db.TransactionDao;
 import com.example.bank.errors.AccountNotFoundException;
+import com.example.bank.errors.CustomerNotFoundException;
 import com.example.bank.errors.EmailAlreadyExistsException;
 import com.example.bank.errors.InsufficientFundsException;
 import org.jdbi.v3.core.Jdbi;
+import org.jdbi.v3.core.Handle;
 import org.postgresql.util.PSQLException;
 
 import java.math.BigDecimal;
 import java.util.UUID;
+import java.util.List;
 
 public final class AccountService {
-    private static final String EMAIL_UNIQUE_INDEX = "idx_accounts_email_lower";
+    private static final String EMAIL_UNIQUE_INDEX = "idx_customers_email_lower";
     private final Jdbi jdbi;
 
     public AccountService(Jdbi jdbi) {
@@ -26,17 +35,19 @@ public final class AccountService {
     }
 
     public Account create(CreateAccountRequest request) {
+        return createWithOwner(request).account();
+    }
+
+    public record CreatedAccount(Account account, UUID customerId) {}
+
+    public CreatedAccount createWithOwner(CreateAccountRequest request) {
         long initialDeposit = initialDepositCents(request.initialDeposit());
-        UUID id = UUID.randomUUID();
+        UUID customerId = UUID.randomUUID();
         try {
             return jdbi.inTransaction(handle -> {
-                AccountDao accounts = handle.attach(AccountDao.class);
-                accounts.insert(id, request.name(), request.email(), initialDeposit);
-                if (initialDeposit > 0) {
-                    handle.attach(TransactionDao.class)
-                            .insert(UUID.randomUUID(), id, TransactionType.DEPOSIT, initialDeposit, null);
-                }
-                return accounts.findById(id).orElseThrow(AccountNotFoundException::new);
+                handle.attach(CustomerDao.class).insert(customerId, request.name(), request.email());
+                return new CreatedAccount(insertAccount(handle, customerId, request.name(),
+                        request.email(), initialDeposit), customerId);
             });
         } catch (RuntimeException exception) {
             if (isDuplicateEmail(exception)) {
@@ -44,6 +55,63 @@ public final class AccountService {
             }
             throw exception;
         }
+    }
+
+    public CustomerResponse createCustomer(CreateCustomerRequest request) {
+        UUID id = UUID.randomUUID();
+        try {
+            return jdbi.inTransaction(handle -> {
+                CustomerDao customers = handle.attach(CustomerDao.class);
+                customers.insert(id, request.name(), request.email());
+                return CustomerResponse.from(customers.findById(id).orElseThrow(), List.of());
+            });
+        } catch (RuntimeException exception) {
+            if (isDuplicateEmail(exception)) {
+                throw new EmailAlreadyExistsException();
+            }
+            throw exception;
+        }
+    }
+
+    public CustomerResponse getCustomer(UUID customerId) {
+        return jdbi.withHandle(handle -> {
+            Customer customer = handle.attach(CustomerDao.class).findById(customerId)
+                    .orElseThrow(CustomerNotFoundException::new);
+            return CustomerResponse.from(customer, accountResponses(handle, customerId));
+        });
+    }
+
+    public List<AccountResponse> listCustomerAccounts(UUID customerId) {
+        return jdbi.withHandle(handle -> {
+            handle.attach(CustomerDao.class).findById(customerId).orElseThrow(CustomerNotFoundException::new);
+            return accountResponses(handle, customerId);
+        });
+    }
+
+    public Account openAccount(UUID customerId, OpenAccountRequest request) {
+        long initialDeposit = initialDepositCents(request.initialDeposit());
+        return jdbi.inTransaction(handle -> {
+            Customer customer = handle.attach(CustomerDao.class).findById(customerId)
+                    .orElseThrow(CustomerNotFoundException::new);
+            return insertAccount(handle, customerId, request.name(), customer.email(), initialDeposit);
+        });
+    }
+
+    private static List<AccountResponse> accountResponses(Handle handle, UUID customerId) {
+        return handle.attach(AccountDao.class).findByCustomerId(customerId).stream()
+                .map(AccountResponse::from).toList();
+    }
+
+    private static Account insertAccount(Handle handle, UUID customerId, String name, String email,
+                                         long initialDeposit) {
+        UUID id = UUID.randomUUID();
+        AccountDao accounts = handle.attach(AccountDao.class);
+        accounts.insert(id, customerId, name, email, initialDeposit);
+        if (initialDeposit > 0) {
+            handle.attach(TransactionDao.class)
+                    .insert(UUID.randomUUID(), id, TransactionType.DEPOSIT, initialDeposit, null);
+        }
+        return accounts.findById(id).orElseThrow(AccountNotFoundException::new);
     }
 
     public Account get(UUID id) {
