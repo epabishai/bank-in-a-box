@@ -1,6 +1,7 @@
 package com.example.bank.db;
 
 import com.example.bank.api.CreateAccountRequest;
+import com.example.bank.api.OpenAccountRequest;
 import com.example.bank.core.Account;
 import com.example.bank.core.Money;
 import com.example.bank.core.Transaction;
@@ -53,14 +54,15 @@ class DaoTest {
 
     @BeforeEach
     void clearDatabase() {
-        jdbi.useHandle(handle -> handle.execute("TRUNCATE transactions, accounts"));
+        jdbi.useHandle(handle -> handle.execute("TRUNCATE transactions, accounts, customers"));
     }
 
     @Test
     void accountMappingAndUpdatesRespectConstraints() {
         UUID id = UUID.randomUUID();
         AccountDao accounts = jdbi.onDemand(AccountDao.class);
-        assertEquals(1, accounts.insert(id, "O'Brien", "person@example.com", 0));
+        UUID customerId = createCustomer("O'Brien", "person@example.com");
+        assertEquals(1, accounts.insert(id, customerId, "O'Brien", "person@example.com", 0));
         Account account = accounts.findById(id).orElseThrow();
         assertEquals(id, account.id());
         assertEquals("O'Brien", account.name());
@@ -76,7 +78,7 @@ class DaoTest {
         assertEquals(1, accounts.debit(id, 125));
         assertEquals(new Money(375), accounts.findById(id).orElseThrow().balance());
         assertThrows(UnableToExecuteStatementException.class,
-                () -> accounts.insert(UUID.randomUUID(), "Duplicate", "PERSON@example.com", 0));
+                () -> createCustomer("Duplicate", "PERSON@example.com"));
         assertThrows(UnableToExecuteStatementException.class, () -> accounts.credit(id, Long.MAX_VALUE));
         assertEquals(new Money(375), accounts.findById(id).orElseThrow().balance());
     }
@@ -86,8 +88,8 @@ class DaoTest {
         UUID accountId = UUID.randomUUID();
         UUID otherId = UUID.randomUUID();
         AccountDao accounts = jdbi.onDemand(AccountDao.class);
-        accounts.insert(accountId, "A", "a@example.com", 0);
-        accounts.insert(otherId, "B", "b@example.com", 0);
+        accounts.insert(accountId, createCustomer("A", "a@example.com"), "A", "a@example.com", 0);
+        accounts.insert(otherId, createCustomer("B", "b@example.com"), "B", "b@example.com", 0);
         TransactionDao transactions = jdbi.onDemand(TransactionDao.class);
         for (TransactionType type : TransactionType.values()) {
             UUID id = UUID.randomUUID();
@@ -120,7 +122,8 @@ class DaoTest {
     @Test
     void transactionPageQueryUsesV1AccountHistoryIndex() {
         UUID accountId = UUID.randomUUID();
-        jdbi.onDemand(AccountDao.class).insert(accountId, "A", "index@example.com", 0);
+        jdbi.onDemand(AccountDao.class).insert(accountId, createCustomer("A", "index@example.com"),
+                "A", "index@example.com", 0);
         jdbi.useHandle(handle -> handle.createUpdate("""
                 INSERT INTO transactions (id, account_id, type, amount_cents, created_at)
                 SELECT md5('history-' || sequence_number)::uuid, :accountId, 'DEPOSIT', 1,
@@ -144,7 +147,7 @@ class DaoTest {
     @Test
     void failedLedgerInsertRollsBackBalanceUpdate() {
         UUID id = UUID.randomUUID();
-        jdbi.onDemand(AccountDao.class).insert(id, "A", "a@example.com", 0);
+        jdbi.onDemand(AccountDao.class).insert(id, createCustomer("A", "a@example.com"), "A", "a@example.com", 0);
         assertThrows(UnableToExecuteStatementException.class, () -> jdbi.useTransaction(handle -> {
             handle.attach(AccountDao.class).credit(id, 100);
             handle.attach(TransactionDao.class).insert(UUID.randomUUID(), id, TransactionType.DEPOSIT, 0, null);
@@ -169,6 +172,28 @@ class DaoTest {
                 new CreateAccountRequest("Grace Hopper", "grace@example.com", BigDecimal.ZERO));
         assertEquals(new Money(0), zeroDeposit.balance());
         assertEquals(0, jdbi.onDemand(TransactionDao.class).countByAccount(zeroDeposit.id()));
+    }
+
+    @Test
+    void failedOpeningLedgerInsertRollsBackNewCustomerAndAccount() {
+        AccountService service = new AccountService(jdbi);
+        UUID existingCustomer = createCustomer("Existing", "existing@example.com");
+        jdbi.useHandle(handle -> handle.execute(
+                "ALTER TABLE transactions ADD CONSTRAINT test_reject_deposit CHECK (amount_cents < 1)"));
+        try {
+            assertThrows(UnableToExecuteStatementException.class, () -> service.create(
+                    new CreateAccountRequest("New", "new@example.com", BigDecimal.ONE)));
+            assertThrows(UnableToExecuteStatementException.class, () -> service.openAccount(existingCustomer,
+                    new OpenAccountRequest("Savings", BigDecimal.ONE)));
+            int customers = jdbi.withHandle(handle -> handle.createQuery("SELECT count(*) FROM customers")
+                    .mapTo(Integer.class).one());
+            int accounts = jdbi.withHandle(handle -> handle.createQuery("SELECT count(*) FROM accounts")
+                    .mapTo(Integer.class).one());
+            assertEquals(1, customers);
+            assertEquals(0, accounts);
+        } finally {
+            jdbi.useHandle(handle -> handle.execute("ALTER TABLE transactions DROP CONSTRAINT test_reject_deposit"));
+        }
     }
 
     @Test
@@ -208,8 +233,9 @@ class DaoTest {
     @Test
     void concurrentDebitsCannotOverdrawAndLedgerMatchesBalance() throws Exception {
         UUID id = UUID.randomUUID();
+        UUID customerId = createCustomer("A", "a@example.com");
         jdbi.useTransaction(handle -> {
-            handle.attach(AccountDao.class).insert(id, "A", "a@example.com", 100);
+            handle.attach(AccountDao.class).insert(id, customerId, "A", "a@example.com", 100);
             handle.attach(TransactionDao.class).insert(UUID.randomUUID(), id, TransactionType.DEPOSIT, 100, null);
         });
         CountDownLatch ready = new CountDownLatch(2);
@@ -249,5 +275,11 @@ class DaoTest {
         }).sum();
         assertEquals(20, account.balance().cents());
         assertEquals(ledger, account.balance().cents());
+    }
+
+    private static UUID createCustomer(String name, String email) {
+        UUID id = UUID.randomUUID();
+        jdbi.onDemand(CustomerDao.class).insert(id, name, email);
+        return id;
     }
 }

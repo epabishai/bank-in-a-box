@@ -91,6 +91,7 @@ class BankApplicationTest {
         assertEquals(201, created.statusCode());
         JsonNode account = mapper.readTree(created.body());
         UUID accountId = UUID.fromString(account.get("id").asText());
+        UUID customerId = UUID.fromString(account.get("customerId").asText());
         assertEquals("Ada Lovelace", account.get("name").asText());
         assertEquals(email, account.get("email").asText());
         assertEquals(0, account.get("balance").decimalValue().compareTo(new BigDecimal("125.50")));
@@ -98,6 +99,9 @@ class BankApplicationTest {
         HttpResponse<String> fetched = get(client, APP.getLocalPort(), "/api/accounts/" + accountId);
         assertEquals(200, fetched.statusCode());
         assertEquals(accountId.toString(), mapper.readTree(fetched.body()).get("id").asText());
+        assertTrue(!mapper.readTree(fetched.body()).has("customerId"));
+        assertEquals(accountId.toString(), mapper.readTree(get(client, APP.getLocalPort(),
+                "/api/customers/" + customerId).body()).get("accounts").get(0).get("id").asText());
 
         HttpResponse<String> missing = get(client, APP.getLocalPort(), "/api/accounts/" + UUID.randomUUID());
         assertEquals(404, missing.statusCode());
@@ -116,6 +120,70 @@ class BankApplicationTest {
                 "{\"name\":\"\",\"email\":\"not-an-email\",\"initial_deposit\":1}");
         assertEquals(400, invalid.statusCode());
         assertEquals("VALIDATION_ERROR", mapper.readTree(invalid.body()).get("code").asText());
+    }
+
+    @Test
+    void customerAccountsAreScopedAndOpeningDepositsAreRecorded() throws Exception {
+        HttpClient client = HttpClient.newHttpClient();
+        ObjectMapper mapper = new ObjectMapper();
+        String email = "customer-" + UUID.randomUUID() + "@example.com";
+        HttpResponse<String> created = post(client, APP.getLocalPort(), "/api/customers",
+                "{\"name\":\"Ada\",\"email\":\"" + email + "\"}");
+        assertEquals(201, created.statusCode());
+        JsonNode customer = mapper.readTree(created.body());
+        UUID id = UUID.fromString(customer.get("id").asText());
+        assertEquals(0, customer.get("accounts").size());
+        assertEquals(0, mapper.readTree(get(client, APP.getLocalPort(),
+                "/api/customers/" + id + "/accounts").body()).size());
+
+        HttpResponse<String> duplicate = post(client, APP.getLocalPort(), "/api/customers",
+                "{\"name\":\"Duplicate\",\"email\":\"" + email.toUpperCase(Locale.ROOT) + "\"}");
+        assertEquals(409, duplicate.statusCode());
+        assertEquals("EMAIL_ALREADY_EXISTS", mapper.readTree(duplicate.body()).get("code").asText());
+        assertEquals(400, post(client, APP.getLocalPort(), "/api/customers",
+                "{\"name\":\"\",\"email\":\"bad\"}").statusCode());
+
+        HttpResponse<String> opened = post(client, APP.getLocalPort(), "/api/customers/" + id + "/accounts",
+                "{\"name\":\"Savings\",\"initial_deposit\":12.50}");
+        assertEquals(201, opened.statusCode());
+        JsonNode account = mapper.readTree(opened.body());
+        UUID accountId = UUID.fromString(account.get("id").asText());
+        assertEquals(email, account.get("email").asText());
+        assertTrue(!account.has("customerId"));
+        assertEquals(0, account.get("availableBalance").decimalValue().compareTo(new BigDecimal("12.50")));
+        assertEquals(1, transactionCount(accountId));
+        assertEquals(1250, ledgerBalance(accountId));
+        assertEquals(201, post(client, APP.getLocalPort(), "/api/customers/" + id + "/accounts",
+                "{\"name\":\"Everyday\"}").statusCode());
+
+        JsonNode accounts = mapper.readTree(get(client, APP.getLocalPort(),
+                "/api/customers/" + id + "/accounts").body());
+        assertEquals(2, accounts.size());
+        assertEquals(2, mapper.readTree(get(client, APP.getLocalPort(),
+                "/api/customers/" + id).body()).get("accounts").size());
+        UUID other = UUID.fromString(mapper.readTree(post(client, APP.getLocalPort(), "/api/customers",
+                "{\"name\":\"Other\",\"email\":\"other-" + UUID.randomUUID() + "@example.com\"}").body())
+                .get("id").asText());
+        assertEquals(0, mapper.readTree(get(client, APP.getLocalPort(),
+                "/api/customers/" + other + "/accounts").body()).size());
+
+        UUID missingId = UUID.randomUUID();
+        for (String path : List.of("/api/customers/" + missingId, "/api/customers/" + missingId + "/accounts")) {
+            HttpResponse<String> missing = get(client, APP.getLocalPort(), path);
+            assertEquals(404, missing.statusCode());
+            assertEquals("CUSTOMER_NOT_FOUND", mapper.readTree(missing.body()).get("code").asText());
+        }
+        HttpResponse<String> missingOpen = post(client, APP.getLocalPort(),
+                "/api/customers/" + missingId + "/accounts", "{\"name\":\"Missing\"}");
+        assertEquals(404, missingOpen.statusCode());
+        assertEquals("CUSTOMER_NOT_FOUND", mapper.readTree(missingOpen.body()).get("code").asText());
+        assertEquals(400, get(client, APP.getLocalPort(), "/api/customers/not-a-uuid").statusCode());
+        for (String amount : List.of("-1", "0.001", "92233720368547758.08")) {
+            assertEquals(400, post(client, APP.getLocalPort(), "/api/customers/" + id + "/accounts",
+                    "{\"name\":\"Invalid\",\"initial_deposit\":" + amount + "}").statusCode());
+        }
+        assertEquals(2, mapper.readTree(get(client, APP.getLocalPort(),
+                "/api/customers/" + id + "/accounts").body()).size());
     }
 
     @Test
@@ -346,24 +414,28 @@ class BankApplicationTest {
              ResultSet migrations = statement.executeQuery(
                      "SELECT COUNT(*) FROM flyway_schema_history WHERE success")) {
             assertTrue(migrations.next());
-            assertEquals(1, migrations.getInt(1));
+            assertEquals(2, migrations.getInt(1));
         }
 
-        assertIndexContains("accounts", "lower(email)");
+        assertIndexContains("customers", "lower(email)");
+        assertIndexContains("accounts", "customer_id");
         assertIndexContains("transactions", "account_id, created_at DESC");
 
         UUID accountId = UUID.randomUUID();
+        UUID customerId = UUID.randomUUID();
         try (Connection connection = openConnection();
              Statement statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO customers (id, name, email) VALUES ('" + customerId
+                    + "', 'Test account', 'schema-test@example.com')");
             statement.executeUpdate(
-                    "INSERT INTO accounts (id, name, email, balance_cents) VALUES ('" + accountId
-                            + "', 'Test account', 'test@example.com', 0)");
+                    "INSERT INTO accounts (id, customer_id, name, email, balance_cents) VALUES ('" + accountId
+                            + "', '" + customerId + "', 'Test account', 'schema-test@example.com', 0)");
             assertThrows(SQLException.class, () -> statement.executeUpdate(
-                    "INSERT INTO accounts (id, name, email) VALUES ('" + UUID.randomUUID()
-                            + "', 'Duplicate', 'TEST@example.com')"));
+                    "INSERT INTO customers (id, name, email) VALUES ('" + UUID.randomUUID()
+                            + "', 'Duplicate', 'SCHEMA-TEST@example.com')"));
             assertThrows(SQLException.class, () -> statement.executeUpdate(
-                    "INSERT INTO accounts (id, name, email, balance_cents) VALUES ('"
-                            + UUID.randomUUID() + "', 'Negative', 'negative@example.com', -1)"));
+                    "INSERT INTO accounts (id, customer_id, name, email, balance_cents) VALUES ('"
+                            + UUID.randomUUID() + "', '" + customerId + "', 'Negative', 'schema-test@example.com', -1)"));
             assertThrows(SQLException.class, () -> statement.executeUpdate(
                     "INSERT INTO transactions (id, account_id, type, amount_cents) VALUES ('"
                             + UUID.randomUUID() + "', '" + accountId + "', 'DEPOSIT', 0)"));
